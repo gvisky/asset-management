@@ -2085,3 +2085,6 @@ html.sb-mini .sb-pin .sb-arr { transform: rotate(180deg); transform-origin: 14px
   html.sb-mini .sidebar:hover .sidebar-logo .brand { justify-content: flex-start; }
 }
 @media (max-width: 768px) { .sb-pin { display: none; } }
+/* ↩ Return (e-signed): its own colour, easy to spot among the grey buttons */
+.btn-return { background: #f59e0b; color: #fff; border: 1px solid #d97706; font-weight: 600; }
+.btn-return:hover { background: #d97706; color: #fff; }

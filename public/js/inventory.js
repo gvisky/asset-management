@@ -470,7 +470,7 @@ async function onView(id) {
           <strong style="font-size:13.5px">✍ Handover &amp; return</strong>
           <span class="text-muted text-sm">signed records (PDF) kept on the asset</span>
           <span style="flex:1"></span>
-          ${canEdit() ? `${a.user_name || a.ad_name ? `<button class="btn btn-ghost btn-sm" onclick="custodyReturn(window._viewAsset, () => onView(${a.id}))">↩ Return</button>` : ''}
+          ${canEdit() ? `${a.user_name || a.ad_name ? `<button class="btn btn-sm btn-return" onclick="custodyReturn(window._viewAsset, () => onView(${a.id}))">↩ Return</button>` : ''}
           ${a.status !== 'Broken' ? `<button class="btn btn-ghost btn-sm" onclick="custodyHandover(window._viewAsset, () => onView(${a.id}))">✍ Hand over</button>` : ''}` : ''}
           <a class="btn btn-ghost btn-sm" href="/labels.html?ids=${a.id}" target="_blank" rel="noopener">🏷 QR label</a>
         </div>
