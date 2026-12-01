@@ -51,6 +51,7 @@ async function loadFilters() {
 }
 
 async function loadServers(page = 1) {
+  if (typeof consumeDataChanged === 'function' && consumeDataChanged() && typeof loadSummary === 'function') loadSummary();   // counts follow saves
   sCurrentPage = page;
   const qs = new URLSearchParams();
   qs.set('page', 1); qs.set('limit', 5000);   // all at once: the list is grouped by category
@@ -121,7 +122,7 @@ function initSiListKit() {
     // The server edit keeps every field that is not sent, so only the chosen field changes (same permission checks as an edit).
     const bulk = ListKit.bulk({ tbody: '#servers-tbody', all: '#si-all', noun: 'device', actions: [
       { label: 'Set status…', run: async (ids) => { const v = await ListKit.choose(`Status for ${ids.length} device(s)`, ['Active', 'Broken', 'Stock']); if (!v) return;
-        await ListKit.each(ids, (id) => apiPut(`${SAPI}/${id}`, { status: v }), `Status → ${v}`); bulk.clear(); loadServers(sCurrentPage); if (typeof loadStats === 'function') loadStats(); } },
+        await ListKit.each(ids, (id) => apiPut(`${SAPI}/${id}`, { status: v }), `Status → ${v}`); bulk.clear(); loadServers(sCurrentPage); if (typeof loadSummary === 'function') loadSummary(); } },
       { label: 'Export CSV', run: async (ids) => ListKit.csv(`devices-${new Date().toISOString().slice(0, 10)}.csv`, ids.map(byId).filter(Boolean), [
         ['#', s => s.id], ['IT / OT', s => s.it_ot || 'IT'], ['Hostname', s => s.hostname], ['Category', s => s.category], ['Brand / Model', s => s.brand_model], ['Producer', s => s.producer],
         ['Serial', s => s.serial_no], ['Asset code', s => s.asset_code], ['IP', s => s.ip_address], ['MAC', s => s.mac], ['Connected to', s => s.switch_port], ['Country', s => s.country],

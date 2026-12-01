@@ -164,6 +164,10 @@ async function apiGet(url) {
   return r.json();
 }
 
+// Something was saved (POST / PUT / DELETE): the next list reload also recounts the page's summary cards
+// (Assets, Servers & network, Users) — so the counts at the top follow every edit, bulk change, merge or import.
+let _dataChanged = false;
+function consumeDataChanged() { const c = _dataChanged; _dataChanged = false; return c; }
 async function apiPost(url, body) {
   const r = await fetch(url, {
     method: 'POST',
@@ -171,6 +175,7 @@ async function apiPost(url, body) {
     body: JSON.stringify(body),
   });
   if (!r.ok) throw new Error(await r.text());
+  if (!(body && body.dry)) _dataChanged = true;
   return r.json();
 }
 
@@ -181,12 +186,14 @@ async function apiPut(url, body) {
     body: JSON.stringify(body),
   });
   if (!r.ok) throw new Error(await r.text());
+  _dataChanged = true;
   return r.json();
 }
 
 async function apiDelete(url) {
   const r = await fetch(url, { method: 'DELETE' });
   if (!r.ok) throw new Error(await r.text());
+  _dataChanged = true;
   return r.json();
 }
 

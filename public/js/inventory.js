@@ -175,6 +175,7 @@ async function loadFilters() {
 
 // ── Fetch & render table ──────────────────────────────────────────────────────
 async function loadAssets(page = 1) {
+  if (typeof consumeDataChanged === 'function' && consumeDataChanged() && typeof loadSummary === 'function') loadSummary();   // counts follow saves
   currentPage = page;
   const search     = document.getElementById('search-input').value.trim();
   const country    = document.getElementById('filter-country').value;
