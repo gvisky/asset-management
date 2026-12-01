@@ -143,7 +143,7 @@ async function saveAddUser() {
     await apiPost('/api/personnel', body);
     showToast('User added');
     document.getElementById('adduser-overlay').classList.remove('open');
-    loadPeople(1);
+    loadPeople(1); loadSummary();
   } catch (err) {
     const msg = (() => { try { return JSON.parse(err.message).error; } catch { return 'Could not add user'; } })();
     showToast(msg, 'error');
@@ -335,8 +335,9 @@ async function savePerson(id, field, value) {
   try {
     await apiPut(`/api/personnel/${id}`, { [field]: value });
     showToast('Saved');
-    // Reload current page so dependent UI (e.g. leaving-date enabling) refreshes.
-    loadPeople(currentPage);
+    // Reload current page so dependent UI (e.g. leaving-date enabling) refreshes — and the cards at the top
+    // (To Be Delete, Confirmed Delete, Hayat: No …), which count the statuses / user types just changed.
+    loadPeople(currentPage); loadSummary();
   } catch (err) {
     const msg = (() => { try { return JSON.parse(err.message).error; } catch { return 'Save failed'; } })();
     showToast(msg, 'error');
@@ -505,7 +506,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const result = await apiPost('/api/personnel/import', { csv: text });
       showToast(`Imported: +${result.added} new, ${result.updated} updated, ${result.preserved} kept (edited)${result.notInExport ? `; ${result.notInExport} not in this export` : ''}`);
       document.getElementById('reminder').style.display = 'none';
-      loadPeople(1);
+      loadPeople(1); loadSummary();
     } catch (err) {
       const msg = (() => { try { return JSON.parse(err.message).error; } catch { return 'Import failed'; } })();
       showToast(msg, 'error');
