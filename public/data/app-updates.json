@@ -1,6 +1,13 @@
 [
   {
     "date": "2026-12-01",
+    "title": "↩ Return buttons in amber",
+    "items": [
+      "The ↩ Return (e-signed) button on Leavers, and ↩ Return on an asset's details and on the phone scanner, are now amber so they stand out from the grey buttons."
+    ]
+  },
+  {
+    "date": "2026-12-01",
     "title": "Counts at the top follow every change — Assets, Servers & network, Users, Inbox",
     "items": [
       "The same issue as on Users was also on Assets (edit, delete, merge, bulk status) and Servers & network (edit, delete, imports, bulk status): the cards at the top kept the numbers from when the page was opened. Now any save recounts them the next time the list reloads.",

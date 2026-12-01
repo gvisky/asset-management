@@ -59,7 +59,7 @@ function itemRow(p, i) {
     : `<input type="checkbox" ${done ? 'checked' : ''} ${lvData.canEdit ? '' : 'disabled'} onchange="tick(${p.id}, ${jsArg(i.item)}, this.checked)">`;
   const right = done
     ? `<span class="text-muted text-sm">${lvEsc(String(i.done_at).slice(0, 16))} · ${lvEsc(i.done_by)}${i.note ? ' · ' + (/^PDF #(\d+)/.test(i.note) ? `<a href="/api/custody/doc/${i.note.match(/#(\d+)/)[1]}.pdf" target="_blank" rel="noopener">${lvEsc(i.note)}</a>` : lvEsc(i.note)) : ''}</span>`
-    : (isAsset && lvData.canReturn ? `<button class="btn btn-ghost btn-sm" onclick="returnAsset(${aid})">↩ Return (e-signed)</button>` : '');
+    : (isAsset && lvData.canReturn ? `<button class="btn btn-sm btn-return" onclick="returnAsset(${aid})">↩ Return (e-signed)</button>` : '');
   return `<div class="lv-item${done ? ' done' : ''}">${box}<span class="lv-ic">${itemIcon(i)}</span><span class="lv-lbl">${lvEsc(i.label)}</span><span class="lv-right">${right}</span></div>`;
 }
 

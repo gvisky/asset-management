@@ -23,7 +23,7 @@ async function loadScan() {
       <dt>Department</dt><dd>${scEsc(a.department || '—')}</dd><dt>Purchased</dt><dd>${scEsc(a.purchase_date || '—')}</dd></dl>
     <div class="sc-actions">
       ${ed ? r.openStocktakes.map(t => `<button class="btn btn-primary" onclick="markFound(${t.id}, this)">✔ Found — ${scEsc(t.name)}</button>`).join('') : ''}
-      ${ed && (a.user_name || a.ad_name) ? '<button class="btn btn-ghost" onclick="custodyReturn(scAsset, loadScan)">↩ Return</button>' : ''}
+      ${ed && (a.user_name || a.ad_name) ? '<button class="btn btn-return" onclick="custodyReturn(scAsset, loadScan)">↩ Return</button>' : ''}
       ${ed && a.status !== 'Broken' ? '<button class="btn btn-ghost" onclick="custodyHandover(scAsset, loadScan)">✍ Hand over</button>' : ''}
       ${r.isAdmin ? `<button class="btn btn-ghost" onclick="takeAssetPhoto(${a.id}, null, 'label scan').then(ok => ok && loadScan())">📷 Add photo</button>` : ''}
       <a class="btn btn-ghost" href="/inventory.html?search=${encodeURIComponent(a.asset_s4 || a.asset_code || a.serial_no || '')}">Open in Asset Inventory →</a>
