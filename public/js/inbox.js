@@ -100,7 +100,7 @@
       panels.missing = NeedsAttention({ root: $('na-missing'), mode: 'missing', maxHeight: 480, onSaved: reloadOther('missing') });
       panels.ad = NeedsAttention({ root: $('na-ad'), mode: 'ad', maxHeight: 420, onSaved: reloadOther('ad') });
     }
-    if (show('sec-servers', asset && typeof ServerAttention !== 'undefined')) ServerAttention.panel($('na-servers'), { maxHeight: 520 });
+    if (show('sec-servers', asset && typeof ServerAttention !== 'undefined')) ServerAttention.panel($('na-servers'), { maxHeight: 520, onSaved: () => loadSummary(true) });
     show('sec-ot', it);   // ot-links.js fills it for the IT team
     if (show('sec-people', it || hr)) { loadLeavers(); loadHrChanges(); }
     if (show('sec-health', it)) loadHealth();

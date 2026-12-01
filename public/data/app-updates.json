@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-01",
+    "title": "Counts at the top follow every change — Assets, Servers & network, Users, Inbox",
+    "items": [
+      "The same issue as on Users was also on Assets (edit, delete, merge, bulk status) and Servers & network (edit, delete, imports, bulk status): the cards at the top kept the numbers from when the page was opened. Now any save recounts them the next time the list reloads.",
+      "Inbox: fixing an item in the Servers & network panel now updates the Inbox totals and the badge in the menu."
+    ]
+  },
+  {
+    "date": "2026-12-01",
     "title": "Users: the cards at the top count again after each change",
     "items": [
       "Changing a person's Status or User Type in the list (or adding / importing people) now recounts the cards at the top at once — To Be Delete, Confirmed Delete, Deleted and Hayat: No showed the numbers from when the page was opened until you reloaded it."
