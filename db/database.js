@@ -1353,6 +1353,15 @@ async function migrate() {
       kind TEXT DEFAULT '', ref_type TEXT DEFAULT '', ref_id INTEGER, label TEXT DEFAULT '', summary TEXT DEFAULT '', site TEXT DEFAULT '',
       before TEXT DEFAULT '', after TEXT DEFAULT '', restored_at TEXT DEFAULT NULL, restored_by TEXT DEFAULT '', restore_of INTEGER DEFAULT NULL)`);
 
+  // Snipe-IT check (lib/snipeit-sync.js): what Snipe-IT holds = the last exported upload file, per asset tag, moved on
+  // by IT's "Snipe-IT updated" confirmations; and the list of exports.
+  await backend.script(`CREATE TABLE IF NOT EXISTS snipeit_sync (
+      tag TEXT PRIMARY KEY, country TEXT DEFAULT '', row_json TEXT NOT NULL, how TEXT DEFAULT 'export',
+      updated_at TEXT DEFAULT (datetime('now')), updated_by TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS snipeit_exports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT (datetime('now')), by_user TEXT DEFAULT '', kind TEXT DEFAULT '',
+      rows INTEGER DEFAULT 0, scope TEXT DEFAULT '');`);
+
   // HR review links (routes/hr-review.js): one shared link per country; HR ticks who no longer works here.
   await backend.script(`CREATE TABLE IF NOT EXISTS hr_review_links (
       id INTEGER PRIMARY KEY AUTOINCREMENT, country TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created_by TEXT DEFAULT '',
