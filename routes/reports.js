@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { all, getMeta, setMeta, audit } = require('../db/database');
+const { all, get, getMeta, setMeta, audit } = require('../db/database');
 const { buildExcelReport } = require('../lib/report-excel');
 const { buildPdfReport } = require('../lib/report-pdf');
 const D = require('../lib/report-dashboards');
@@ -13,6 +13,7 @@ const { PARTS, PART_WORD, CONDITION_LABEL, MODEL_PARTS, SHARED_PARTS, parseParts
 const { inScope } = require('../lib/scope');
 const SnipeExport = require('../lib/snipeit-export');
 const SnipeSync = require('../lib/snipeit-sync');
+const SnipeApply = require('../lib/snipeit-apply');
 
 router.use(requireAuth);
 // HR-only users (no Asset Inventory access) can't use the asset reports/export.
@@ -403,6 +404,50 @@ async function snipeitUpload(req, res, kind) {
 }
 router.get('/snipeit-upload.csv', wrap((req, res) => snipeitUpload(req, res, 'csv')));
 router.get('/snipeit-upload.xlsx', wrap((req, res) => snipeitUpload(req, res, 'xlsx')));
+
+// ── Update the app from an edited Snipe-IT upload file (IT team, admin / editor) — lib/snipeit-apply.js ──
+//   POST /api/reports/snipeit-apply/preview { xlsx_base64 } → { sheet, items[] } (nothing saved)
+//   POST /api/reports/snipeit-apply/apply   { items: [{ asset_id, fields: { field: value } }] } → saved one by one
+//        through PUT /api/assets/:id as this user (same locks, history and audit as an edit by hand)
+const canEditAssets = (req, res, next) => (isTeam(req, 'IT') && ['admin', 'editor'].includes(req.user.role)
+  ? next() : res.status(403).json({ error: 'IT team (admin or editor) only' }));
+router.post('/snipeit-apply/preview', canEditAssets, wrap(async (req, res) => {
+  const b64 = req.body && req.body.xlsx_base64;
+  if (!b64) return res.status(400).json({ error: 'No file' });
+  let file;
+  try { file = SnipeApply.readFile(Buffer.from(b64, 'base64')); } catch { return res.status(400).json({ error: 'Could not read the Excel file' }); }
+  if (!file || !file.rows.length) return res.status(400).json({ error: 'No rows found — use the Excel of "Snipe-IT upload file" (sheet "Upload (check)")' });
+  const sc = scoped(req);
+  const assets = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause}`, sc.params);
+  const { up } = await currentUpload(req);
+  const exportById = new Map(up.full.filter(r => r._id).map(r => [r._id, r]));
+  const items = SnipeApply.preview(file, assets, exportById);
+  res.json({ sheet: file.sheet, rows: file.rows.length, columns: file.columns, items });
+}));
+const APPLY_FIELDS = ['asset_code', 'asset_description', 'brand_model', 'asset_type', 'ad_name', 'user_name', 'serial_no', 'status',
+  'cost_center', 'cost_center_desc', 'cost', 'purchase_date', 'country', 'vendor', 'location'];
+router.post('/snipeit-apply/apply', canEditAssets, wrap(async (req, res) => {
+  const items = (Array.isArray(req.body && req.body.items) ? req.body.items : []).slice(0, 3000);
+  if (!items.length) return res.status(400).json({ error: 'Nothing selected' });
+  const port = req.socket && req.socket.localPort ? req.socket.localPort : (process.env.PORT || 3000);
+  const results = [];
+  for (const it of items) {
+    const id = Number(it.asset_id);
+    const a = id ? await get('SELECT * FROM assets WHERE id = ? AND deleted_at IS NULL', [id]) : null;
+    if (!a) { results.push({ asset_id: id, ok: false, error: 'Asset not found' }); continue; }
+    const body = { ...a };
+    for (const [k, v] of Object.entries(it.fields || {})) if (APPLY_FIELDS.includes(k)) body[k] = String(v == null ? '' : v);
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/api/assets/${id}`, { method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie: req.headers.cookie || '' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      results.push(r.ok ? { asset_id: id, ok: true } : { asset_id: id, ok: false, error: j.error || `Error ${r.status}` });
+    } catch (e) { results.push({ asset_id: id, ok: false, error: e.message }); }
+  }
+  const ok = results.filter(r => r.ok).length;
+  await audit(req.user, 'IMPORT', null, `Assets updated from an edited Snipe-IT upload file: ${ok} saved, ${results.length - ok} not saved`);
+  res.json({ saved: ok, failed: results.length - ok, results });
+}));
 
 // ── Check with Snipe-IT (IT team): the app now vs the last exported upload file (lib/snipeit-sync.js) ──
 //   GET  /api/reports/snipeit-check            → { lastExport, counts, changes[] }

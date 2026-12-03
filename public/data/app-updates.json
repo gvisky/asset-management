@@ -4,7 +4,8 @@
     "title": "Check with Snipe-IT",
     "items": [
       "Reports → Snipe-IT upload file → 🔄 Check with Snipe-IT (IT team): what changed in the app since the last export to Snipe-IT — ✏️ changed fields (Snipe-IT value → app value), ➕ new assets, ➖ assets no longer in the app. IT assets only.",
-      "Every download of the Snipe-IT upload file by the IT team is recorded as what Snipe-IT has. After updating Snipe-IT, tick the rows and press ✅ Snipe-IT updated — they no longer show in the next check (written to the audit log)."
+      "Every download of the Snipe-IT upload file by the IT team is recorded as what Snipe-IT has. After updating Snipe-IT, tick the rows and press ✅ Snipe-IT updated — they no longer show in the next check (written to the audit log).",
+      "⬆️ Update app from file (Reports → Snipe-IT upload file, IT admin / editor): edit sheet \"Upload (check)\" in Excel, upload it, see per asset the app value → your value, tick and 💾 Save to the app. Only the cells you changed count; each asset is saved like an edit by hand (locks, History Usage, audit log)."
     ]
   },
   {

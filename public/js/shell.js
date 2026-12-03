@@ -69,7 +69,7 @@
       ['Infrastructure', 'nav-otact', '/ot-activity.html', 'OT activity', 'clock', f.otAdmin || (f.it && (f.admin || f.editor)), [], 'tab'],
       ['Infrastructure', 'nav-health', '/system-health.html', 'Monitoring', 'pulse', f.it],
       ['Finance', 'nav-budget', '/budget.html', 'Budget', 'money', f.itAdmin],
-      ['Insights', 'nav-reports', '/reports.html', 'Reports', 'report', f.asset, ['/kpi.html', '/snipeit-check.html']],
+      ['Insights', 'nav-reports', '/reports.html', 'Reports', 'report', f.asset, ['/kpi.html', '/snipeit-check.html', '/snipeit-update.html']],
       ['Insights', 'nav-kpi', '/kpi.html', 'KPIs', 'kpi', f.asset, [], 'tab'],
       ['Insights', 'nav-videos', '/videos.html', 'Videos', 'video', f.it && (f.admin || f.editor), [], 'tab'],
       ['Admin', 'nav-users', '/users.html', 'Users & access', 'lock', f.globalAdmin],
