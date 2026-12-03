@@ -6,6 +6,8 @@ const REPORTS = [
   { group: 'Inventory', id: 'assets',   title: 'Asset Inventory',  desc: 'Every field we hold, keyed by ID — edit & re-upload below to sync.' },
   { group: 'Inventory', id: 'snipeit-export', title: 'Snipe-IT export (Hayat draft layout)', desc: 'All assets in the Snipe-IT draft columns (Asset Number(SAP), Category, Username, Serial, Cost Center, Price, Company Code …) — Excel with category headings + a flat import sheet + what to fix first, or a CSV for Snipe-IT → Admin → Import.',
     files: [['xlsx', '📊 Excel', 'Draft layout + flat import sheet + Check sheet'], ['csv', '🧾 CSV', 'Flat rows for the Snipe-IT importer']], merge: true },
+  { group: 'Inventory', id: 'snipeit-upload', title: 'Snipe-IT upload file', desc: 'Ready for Snipe-IT → Admin → Import: our assets merged with the old draft (kept on the server after 🔀 Excel + old draft), the 18 draft columns only, one row per asset. CSV to upload; Excel adds the rows left out and how to map the columns.',
+    files: [['csv', '🧾 CSV for Snipe-IT', 'Upload this file in Snipe-IT → Admin → Import'], ['xlsx', '📊 Excel', 'Same rows + "Not in upload" + "How to upload"']], draftInfo: true },
   { group: 'Inventory', id: 'users',    title: 'User Inventory',   desc: 'All people, keyed by ID — edit & re-upload below to sync.' },
   { group: 'Inventory', id: 'servers',  title: 'Server Inventory', desc: 'All servers with hostname, IP, OS, specs.' },
   { group: 'Inventory', id: 'summary',  title: 'Asset Summary',    desc: 'Counts by status, location, country, cost center & asset type.' },
@@ -33,7 +35,7 @@ function card(r) {
   const t = Date.now();
   return `<div class="rep-row">
     <div class="rep-info"><div class="rep-name">${r.title}${r.admin ? ' <span class="rep-tag">admins</span>' : r.teams ? ` <span class="rep-tag">${r.teams.join(' & ')}</span>` : ''}</div>
-      <div class="rep-desc">${r.desc}</div></div>
+      <div class="rep-desc">${r.desc}</div>${r.draftInfo ? '<div class="rep-desc" id="snipe-draft">…</div>' : ''}</div>
     <div class="rep-btns">${r.files ? r.files.map(([ext, label, tip]) => `
       <a class="btn btn-sm rep-${ext}" href="/api/reports/${r.id}.${ext}?t=${t}" download title="${tip}">${label}</a>`).join('')
       + (r.merge ? `<button type="button" class="btn btn-sm rep-merge" data-merge="${r.id}" title="Choose the old draft file (.xlsx): one row per asset — Old + our system (old asset number kept) / Old only / Our system; column B keeps our ECC · S4 codes">🔀 Excel + old draft</button>` : '') : r.href ? `
@@ -52,6 +54,25 @@ function renderReports(u) {
   document.getElementById('report-grid').innerHTML = groups.map(g =>
     `<div class="rep-group"><div class="rep-group-title">${g}</div><div class="rep-list">${list.filter(r => r.group === g).map(card).join('')}</div></div>`).join('');
   document.querySelectorAll('[data-merge]').forEach(b => b.addEventListener('click', () => mergeOldDraft(b)));
+  loadDraftInfo();
+}
+
+// Which old draft the Snipe-IT upload file includes (kept by the last 🔀 Excel + old draft of the IT team).
+async function loadDraftInfo() {
+  const box = document.getElementById('snipe-draft'); if (!box) return;
+  try {
+    const { draft, canClear } = await apiGet('/api/reports/snipeit-upload/info');
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    box.innerHTML = draft
+      ? `📎 Old draft included: <b>${esc(draft.name)}</b> · ${draft.rows} rows · ${esc(draft.at)} by ${esc(draft.by)}${canClear ? ' <a href="#" id="snipe-draft-clear">remove</a>' : ''}`
+      : '📎 No old draft kept yet — our system only. Use 🔀 Excel + old draft above (IT team) to include it.';
+    const x = document.getElementById('snipe-draft-clear');
+    if (x) x.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (!confirm('Remove the old draft? The upload file will hold our system only.')) return;
+      await apiDelete('/api/reports/snipeit-upload/draft'); loadDraftInfo();
+    });
+  } catch { box.textContent = ''; }
 }
 
 // Snipe-IT export + the old draft: pick the old .xlsx → the server marks each row Old + our system / Old only / Our system.
@@ -63,12 +84,13 @@ function mergeOldDraft(btn) {
     const label = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Comparing…';
     try {
       const r = await fetch(`/api/reports/${btn.dataset.merge}.xlsx`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ xlsx_base64: await fileToBase64(f) }) });
+        body: JSON.stringify({ xlsx_base64: await fileToBase64(f), name: f.name }) });
       if (!r.ok) { let m = 'Could not build the file'; try { m = (await r.json()).error || m; } catch {} throw new Error(m); }
       const blob = await r.blob();
       const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'snipeit-old-and-ours.xlsx';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      loadDraftInfo();
     } catch (e) { alert(e.message); }
     finally { btn.disabled = false; btn.textContent = label; }
   };
