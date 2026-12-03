@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-03",
+    "title": "Snipe-IT export in the Hayat draft layout",
+    "items": [
+      "Reports → Inventory → Snipe-IT export: every asset in the 18 columns of the Snipe-IT draft (Asset Number(SAP), Category, Username, Serial, Cost Center, Purchasing Price, Company Code …).",
+      "Excel: the draft layout with a heading per category, a flat sheet ready for the Snipe-IT importer and a Check sheet listing what to fix first (no asset number, no serial, no type). CSV: the flat rows for Snipe-IT → Admin → Import."
+    ]
+  },
+  {
+    "date": "2026-12-03",
     "title": "Share the staff list with HR — one link per country",
     "items": [
       "User Inventory → More → 📤 Share with HR: one link each for Vietnam, Thailand and Malaysia. HR opens it without logging in, ticks who no longer works here (last working day, note), types their name and sends.",

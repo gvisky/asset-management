@@ -11,6 +11,7 @@ const { ASSET_COLUMNS } = require('../lib/asset-columns');
 const { PERSONNEL_COLUMNS } = require('../lib/personnel-columns');
 const { PARTS, PART_WORD, CONDITION_LABEL, MODEL_PARTS, SHARED_PARTS, parseParts, conditionOf, computeSpares } = require('../lib/parts');
 const { inScope } = require('../lib/scope');
+const SnipeExport = require('../lib/snipeit-export');
 
 router.use(requireAuth);
 // HR-only users (no Asset Inventory access) can't use the asset reports/export.
@@ -311,6 +312,29 @@ function reportMeta(req) {
   const generated = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' (UTC+7)';
   return { generated, by: req.user && (req.user.full_name || req.user.username), scope: list ? `Countries: ${list.join(', ')}` : 'All countries' };
 }
+// ── GET /api/reports/snipeit-export.xlsx | .csv — our assets in the Hayat Snipe-IT draft layout ──
+// xlsx: "Snipe-IT draft" (category heading rows, like the draft file) + "Import (flat)" + "Check" (what to fix first).
+// csv: the flat rows only, for Snipe-IT → Admin → Import. Country scope as every other report. See lib/snipeit-export.js.
+async function snipeitExport(req, res, kind) {
+  const sc = scoped(req);
+  const raw = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params);
+  const people = await all("SELECT display_name, email, employee_id FROM personnel WHERE COALESCE(employee_id, '') <> ''");
+  const data = SnipeExport.build(raw, people);
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  if (kind === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="snipeit-import-${stamp}.csv"`);
+    return res.send(SnipeExport.csv(data));
+  }
+  const buf = await SnipeExport.xlsx(data, reportMeta(req));
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="snipeit-draft-${stamp}.xlsx"`);
+  res.send(Buffer.from(buf));
+}
+router.get('/snipeit-export.xlsx', wrap((req, res) => snipeitExport(req, res, 'xlsx')));
+router.get('/snipeit-export.csv', wrap((req, res) => snipeitExport(req, res, 'csv')));
+
 router.get('/:name', wrap(async (req, res) => {
   const raw = String(req.params.name);
   const pdf = /\.pdf$/i.test(raw) || req.query.format === 'pdf';

@@ -4,6 +4,8 @@ const REPORTS = [
   { group: 'Overview', id: 'snipeit', title: 'Our app vs Snipe-IT', desc: 'Feature-by-feature comparison with the open-source Snipe-IT: where each is stronger, cost & running it, ideas to borrow.', href: '/snipeit-comparison.html' },
   { group: 'Overview', id: 'kpi', title: 'KPIs', desc: 'Utilisation and data quality by asset type × country; ghost assets, repair time, leaver recovery and depreciation per country.' },
   { group: 'Inventory', id: 'assets',   title: 'Asset Inventory',  desc: 'Every field we hold, keyed by ID — edit & re-upload below to sync.' },
+  { group: 'Inventory', id: 'snipeit-export', title: 'Snipe-IT export (Hayat draft layout)', desc: 'All assets in the Snipe-IT draft columns (Asset Number(SAP), Category, Username, Serial, Cost Center, Price, Company Code …) — Excel with category headings + a flat import sheet + what to fix first, or a CSV for Snipe-IT → Admin → Import.',
+    files: [['xlsx', '📊 Excel', 'Draft layout + flat import sheet + Check sheet'], ['csv', '🧾 CSV', 'Flat rows for the Snipe-IT importer']] },
   { group: 'Inventory', id: 'users',    title: 'User Inventory',   desc: 'All people, keyed by ID — edit & re-upload below to sync.' },
   { group: 'Inventory', id: 'servers',  title: 'Server Inventory', desc: 'All servers with hostname, IP, OS, specs.' },
   { group: 'Inventory', id: 'summary',  title: 'Asset Summary',    desc: 'Counts by status, location, country, cost center & asset type.' },
@@ -32,7 +34,8 @@ function card(r) {
   return `<div class="rep-row">
     <div class="rep-info"><div class="rep-name">${r.title}${r.admin ? ' <span class="rep-tag">admins</span>' : r.teams ? ` <span class="rep-tag">${r.teams.join(' & ')}</span>` : ''}</div>
       <div class="rep-desc">${r.desc}</div></div>
-    <div class="rep-btns">${r.href ? `
+    <div class="rep-btns">${r.files ? r.files.map(([ext, label, tip]) => `
+      <a class="btn btn-sm rep-${ext}" href="/api/reports/${r.id}.${ext}?t=${t}" download title="${tip}">${label}</a>`).join('') : r.href ? `
       <a class="btn btn-sm rep-html" href="${r.href}" target="_blank" rel="noopener" title="Open the comparison page (print / save as PDF from there)">🌐 HTML</a>` : `
       <a class="btn btn-sm rep-xlsx" href="/api/reports/${r.id}.xlsx?t=${t}" download title="Dashboard with charts + raw data sheets">📊 Excel</a>
       <a class="btn btn-sm rep-pdf" href="/api/reports/${r.id}.pdf?t=${t}" download title="Dashboard with charts">📄 PDF</a>
