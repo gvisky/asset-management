@@ -56,7 +56,8 @@ function renderReports(u) {
   document.querySelectorAll('[data-merge]').forEach(b => b.addEventListener('click', () => mergeOldDraft(b)));
   // IT team: compare the app with the last exported Snipe-IT upload file.
   const upBtns = team === 'IT' && document.querySelector('#snipe-draft') && document.querySelector('#snipe-draft').closest('.rep-row').querySelector('.rep-btns');
-  if (upBtns) upBtns.insertAdjacentHTML('beforeend', '<a class="btn btn-sm rep-check" href="/snipeit-check.html" title="What changed in the app since the last export to Snipe-IT; confirm when Snipe-IT is updated">🔄 Check with Snipe-IT</a>');
+  if (upBtns) upBtns.insertAdjacentHTML('beforeend', '<a class="btn btn-sm rep-check" href="/snipeit-check.html" title="What changed in the app since the last export to Snipe-IT; confirm when Snipe-IT is updated">🔄 Check with Snipe-IT</a>'
+    + (['admin', 'editor'].includes(u.role) ? '<a class="btn btn-sm rep-merge" href="/snipeit-update.html" title="Upload the edited Excel (sheet Upload (check)) to update the asset records — preview first">⬆️ Update app from file</a>' : ''));
   loadDraftInfo();
 }
 
