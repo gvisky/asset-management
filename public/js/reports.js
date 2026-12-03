@@ -36,7 +36,7 @@ function card(r) {
       <div class="rep-desc">${r.desc}</div></div>
     <div class="rep-btns">${r.files ? r.files.map(([ext, label, tip]) => `
       <a class="btn btn-sm rep-${ext}" href="/api/reports/${r.id}.${ext}?t=${t}" download title="${tip}">${label}</a>`).join('')
-      + (r.merge ? `<button type="button" class="btn btn-sm rep-merge" data-merge="${r.id}" title="Choose the old draft file (.xlsx): its rows and ours in one Excel — column A Source (Old / Our system), column B Duplicate when the same asset is in both">🔀 Excel + old draft</button>` : '') : r.href ? `
+      + (r.merge ? `<button type="button" class="btn btn-sm rep-merge" data-merge="${r.id}" title="Choose the old draft file (.xlsx): one row per asset — Old + our system (old asset number kept) / Old only / Our system; column B keeps our ECC · S4 codes">🔀 Excel + old draft</button>` : '') : r.href ? `
       <a class="btn btn-sm rep-html" href="${r.href}" target="_blank" rel="noopener" title="Open the comparison page (print / save as PDF from there)">🌐 HTML</a>` : `
       <a class="btn btn-sm rep-xlsx" href="/api/reports/${r.id}.xlsx?t=${t}" download title="Dashboard with charts + raw data sheets">📊 Excel</a>
       <a class="btn btn-sm rep-pdf" href="/api/reports/${r.id}.pdf?t=${t}" download title="Dashboard with charts">📄 PDF</a>
