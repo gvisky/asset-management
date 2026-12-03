@@ -6,7 +6,8 @@
       "Reports → Inventory → Snipe-IT export: every asset in the 18 columns of the Snipe-IT draft (Asset Number(SAP), Category, Username, Serial, Cost Center, Purchasing Price, Company Code …).",
       "Excel: the draft layout with a heading per category, a flat sheet ready for the Snipe-IT importer and a Check sheet listing what to fix first (no asset number, no serial, no type). CSV: the flat rows for Snipe-IT → Admin → Import.",
       "Column A \"Source\" and column B \"Our asset code\" (ECC · S4). 🔀 Excel + old draft: choose the old draft file — the same asset (same ECC/S4 number or serial) becomes one row \"Old + our system\" that keeps the old Asset Number(SAP); also \"Old only\" and \"Our system\". Asset Number(SAP) is the ECC code, as in the draft.",
-      "New report: Snipe-IT upload file — the CSV to upload in Snipe-IT → Admin → Import: our assets merged with the old draft (kept on the server after 🔀 Excel + old draft), 18 columns, one row per asset. The Excel version adds the rows left out, prices not in USD and how to map the columns."
+      "New report: Snipe-IT upload file — the CSV to upload in Snipe-IT → Admin → Import: our assets merged with the old draft (kept on the server after 🔀 Excel + old draft), 18 columns, one row per asset. The Excel version adds the rows left out, prices not in USD and how to map the columns.",
+      "Snipe-IT files: Employee Number. = the person's User ID (Employee ID from AD / Entra); Company Code(SAP) = the asset's site, Factory or Office (from Location)."
     ]
   },
   {

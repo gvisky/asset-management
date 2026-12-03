@@ -319,7 +319,7 @@ function reportMeta(req) {
 async function snipeitExport(req, res, kind) {
   const sc = scoped(req);
   const raw = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params);
-  const people = await all("SELECT display_name, email, employee_id FROM personnel WHERE COALESCE(employee_id, '') <> ''");
+  const people = await all("SELECT display_name, email, employee_id, ad_sam, ad_email FROM personnel WHERE COALESCE(employee_id, '') <> ''");
   let data = SnipeExport.build(raw, people);
   if (req.method === 'POST') {   // with the old draft: one row per asset, column A says where it comes from
     const b64 = req.body && req.body.xlsx_base64;
@@ -374,7 +374,7 @@ router.delete('/snipeit-upload/draft', wrap(async (req, res) => {
 async function snipeitUpload(req, res, kind) {
   const sc = scoped(req);
   const raw = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params);
-  const people = await all("SELECT display_name, email, employee_id FROM personnel WHERE COALESCE(employee_id, '') <> ''");
+  const people = await all("SELECT display_name, email, employee_id, ad_sam, ad_email FROM personnel WHERE COALESCE(employee_id, '') <> ''");
   let data = SnipeExport.build(raw, people);
   const d = await keptDraft();
   if (d && Array.isArray(d.rows) && d.rows.length) data = SnipeExport.merge(data, scopeOld(req, d.rows));
