@@ -1,5 +1,14 @@
 [
   {
+    "date": "2026-12-03",
+    "title": "Share the staff list with HR — one link per country",
+    "items": [
+      "User Inventory → More → 📤 Share with HR: one link each for Vietnam, Thailand and Malaysia. HR opens it without logging in, ticks who no longer works here (last working day, note), types their name and sends.",
+      "Their answers appear at the top of User Inventory and in the Inbox. An IT admin sets each person to No Hayat Member (HR's last working day is copied) or marks it Not correct.",
+      "A link works 14 days; Stop or New link ends it at once. Every answer keeps HR's name, time and network address."
+    ]
+  },
+  {
     "date": "2026-12-01",
     "title": "↩ Return buttons in amber",
     "items": [

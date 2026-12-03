@@ -860,3 +860,87 @@ async function stopCampaign(id) {
 document.addEventListener('DOMContentLoaded', () => {
   ListKit.savedViews({ key: 'people', mount: '#ui-views', fields: ['search-input', 'filter-country', 'filter-status', 'filter-usertype', 'sort-by'], apply: () => loadPeople(1) });
 });
+
+// ── Share with HR: one link per country; HR ticks who no longer works here (routes/hr-review.js) ──────────────────
+const HrShare = (() => {
+  const $ = (id) => document.getElementById(id);
+  const e = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const day = (s) => (s ? String(s).slice(0, 10) : '');
+  const me = () => window.CURRENT_USER || {};
+  const itAdmin = () => me().team === 'IT' && me().role === 'admin';
+  function shell() {
+    if ($('hrs-ov')) return;
+    document.body.insertAdjacentHTML('beforeend', `<div class="modal-overlay" id="hrs-ov" data-drawer><div class="modal">
+      <div class="modal-header"><span class="modal-title">📤 Share the staff list with HR</span><button class="modal-close" type="button" onclick="document.getElementById('hrs-ov').classList.remove('open')">✕</button></div>
+      <div class="modal-body"><p class="text-muted text-sm" style="margin:0 0 6px">One link per country. HR opens it without logging in, ticks who no longer works here and presses Send.
+        The answers appear at the top of User Inventory, where IT sets each person to <b>No Hayat Member</b>. A link works 14 days; a new link stops the old one.</p>
+        <div id="hrs-body"><p class="text-muted">Loading…</p></div></div>
+      <div class="modal-footer"><button class="btn btn-ghost" type="button" onclick="document.getElementById('hrs-ov').classList.remove('open')">Close</button></div></div></div>`);
+  }
+  async function loadLinks() {
+    const box = $('hrs-body');
+    let d; try { d = await apiGet('/api/hr-review/links'); } catch { box.innerHTML = '<p class="text-muted">IT admins only.</p>'; return; }
+    box.innerHTML = d.countries.map(c => {
+      const l = c.link, on = l && l.active;
+      const state = on ? `<span class="badge badge-active">Shared</span> until ${e(day(l.expires_at))} · opened ${l.opens}× · ${l.answers} answer(s)`
+        : l ? `<span class="text-muted">Not shared (${l.closed_at ? 'closed ' + e(day(l.closed_at)) : 'expired ' + e(day(l.expires_at))})</span>` : '<span class="text-muted">Not shared yet</span>';
+      return `<div class="hrs-row"><div class="hrs-c">${e(c.country)}</div><div class="hrs-s">${state}
+          ${on ? `<input class="hrs-url" readonly value="${e(l.url)}" onclick="this.select()">` : ''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${on ? `<button class="btn btn-primary btn-sm" type="button" data-copy="${e(l.url)}">Copy link</button><button class="btn btn-ghost btn-sm" type="button" data-close="${l.id}">Stop</button>` : ''}
+          <button class="btn ${on ? 'btn-ghost' : 'btn-primary'} btn-sm" type="button" data-share="${e(c.country)}">${on ? 'New link' : 'Share link'}</button></div></div>`;
+    }).join('');
+  }
+  async function open() {
+    shell(); $('hrs-ov').classList.add('open'); await loadLinks();
+  }
+  document.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('#hrs-body button'); if (!b) return;
+    try {
+      if (b.dataset.copy) { await navigator.clipboard.writeText(b.dataset.copy).catch(() => {}); showToast('Link copied — paste it into your email / Teams message to HR'); return; }
+      if (b.dataset.share) {
+        if (b.textContent === 'New link' && !confirm(`Make a new link for ${b.dataset.share}? The current link stops working.`)) return;
+        const r = await apiPost('/api/hr-review/links', { country: b.dataset.share });
+        await navigator.clipboard.writeText(r.url).catch(() => {});
+        showToast(`${b.dataset.share}: link shared and copied`);
+      }
+      if (b.dataset.close) { if (!confirm('Stop this link? HR will not be able to open it any more.')) return; await apiPost(`/api/hr-review/links/${b.dataset.close}/close`, {}); showToast('Link stopped'); }
+      loadLinks();
+    } catch (err) { let m = 'Could not do that'; try { m = JSON.parse(err.message).error || m; } catch {} showToast(m, 'error'); }
+  });
+
+  // HR's answers (open) — at the top of User Inventory for the IT team.
+  async function loadReports() {
+    const card = $('hrr-card'); if (!card) return;
+    let d; try { d = await apiGet('/api/hr-review/reports?status=open'); } catch { card.hidden = true; return; }
+    card.hidden = !d.rows.length;
+    $('hrr-n').textContent = d.rows.length;
+    $('hrr-all').style.display = d.canApply && d.rows.length > 1 ? '' : 'none';
+    $('hrr-links').style.display = d.canApply ? '' : 'none';
+    $('hrr-body').innerHTML = d.rows.map(r => `<div class="hrr-r">
+        <div class="hrr-n"><b>${e(r.cur_name || r.person_name)}</b> <span class="text-muted">${e(r.cur_email || r.person_email)}</span>
+          <div class="text-muted text-sm">${e(r.country)} · reported by <b>${e(r.reporter)}</b> on ${e(day(r.created_at))}${r.leaving_date ? ` · last day <b>${e(r.leaving_date)}</b>` : ''}${r.note ? ` · “${e(r.note)}”` : ''}
+          ${r.cur_type ? ` · now: ${e(r.cur_type)}` : ''}</div></div>
+        ${d.canApply ? `<button class="btn btn-primary btn-sm" type="button" data-apply="${r.id}">Set No Hayat Member</button><button class="btn btn-ghost btn-sm" type="button" data-reject="${r.id}">Not correct</button>` : ''}
+      </div>`).join('');
+    card.dataset.ids = d.rows.map(r => r.id).join(',');
+  }
+  document.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('#hrr-card button[data-apply], #hrr-card button[data-reject], #hrr-all'); if (!b) return;
+    try {
+      if (b.id === 'hrr-all') {
+        const ids = ($('hrr-card').dataset.ids || '').split(',').filter(Boolean).map(Number);
+        if (!confirm(`Set all ${ids.length} people HR reported to "No Hayat Member"?`)) return;
+        await apiPost('/api/hr-review/reports/apply', { ids }); showToast(`${ids.length} set to No Hayat Member`);
+      } else if (b.dataset.apply) { await apiPost(`/api/hr-review/reports/${b.dataset.apply}/apply`, {}); showToast('Set to No Hayat Member'); }
+      else { await apiPost(`/api/hr-review/reports/${b.dataset.reject}/reject`, {}); showToast('Marked not correct'); }
+      loadReports(); if (typeof loadPeople === 'function') loadPeople(1);
+    } catch (err) { let m = 'Could not save'; try { m = JSON.parse(err.message).error || m; } catch {} showToast(m, 'error'); }
+  });
+  document.addEventListener('DOMContentLoaded', () => {
+    const t = setInterval(() => { const u = window.CURRENT_USER; if (!u) return; clearInterval(t);
+      if (itAdmin()) $('btn-hrshare').style.display = '';
+      if (u.team === 'IT') loadReports(); }, 100);
+  });
+  return { open, reload: loadReports };
+})();
