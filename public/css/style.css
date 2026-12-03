@@ -2125,3 +2125,22 @@ html.sb-mini .sb-pin .sb-arr { transform: rotate(180deg); transform-origin: 14px
 #hrr-card .hrr-r:last-child { border-bottom: 0; }
 #hrr-card .hrr-n { flex: 1; min-width: 220px; }
 #hrr-card .hrr-n b { font-size: 14px; }
+
+/* Check with Snipe-IT (snipeit-check.html) */
+.sc-head { padding: 14px 16px; margin-bottom: 12px; }
+.sc-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.sc-chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
+.sc-chip.on { background: #1a56db; border-color: #1a56db; color: #fff; }
+.sc-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+.sc-table td { vertical-align: top; }
+.sc-picked td { background: #f0fdf4; }
+.sc-k { display: inline-block; white-space: nowrap; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
+.sc-k-changed { background: #fef3c7; color: #92400e; }
+.sc-k-new { background: #dbeafe; color: #1e40af; }
+.sc-k-gone { background: #fee2e2; color: #991b1b; }
+.sc-f { font-size: 13px; line-height: 1.5; }
+.sc-old { color: #991b1b; text-decoration: line-through; }
+.sc-new { color: #166534; font-weight: 600; }
+.sc-ok { padding: 18px; font-size: 15px; }
+.rep-check { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
+.rep-check:hover { background: #ddd6fe; }

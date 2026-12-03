@@ -6,7 +6,7 @@ const REPORTS = [
   { group: 'Inventory', id: 'assets',   title: 'Asset Inventory',  desc: 'Every field we hold, keyed by ID — edit & re-upload below to sync.' },
   { group: 'Inventory', id: 'snipeit-export', title: 'Snipe-IT export (Hayat draft layout)', desc: 'All assets in the Snipe-IT draft columns (Asset Number(SAP), Category, Username, Serial, Cost Center, Price, Company Code …) — Excel with category headings + a flat import sheet + what to fix first, or a CSV for Snipe-IT → Admin → Import.',
     files: [['xlsx', '📊 Excel', 'Draft layout + flat import sheet + Check sheet'], ['csv', '🧾 CSV', 'Flat rows for the Snipe-IT importer']], merge: true },
-  { group: 'Inventory', id: 'snipeit-upload', title: 'Snipe-IT upload file', desc: 'Ready for Snipe-IT → Admin → Import: our assets merged with the old draft (kept on the server after 🔀 Excel + old draft), the 18 draft columns only, one row per asset. CSV to upload; Excel adds the rows left out and how to map the columns.',
+  { group: 'Inventory', id: 'snipeit-upload', title: 'Snipe-IT upload file', desc: 'Ready for Snipe-IT → Admin → Import: our assets merged with the old draft (kept on the server after 🔀 Excel + old draft), the 18 draft columns only, one row per asset. CSV to upload; Excel adds the rows left out and how to map the columns. A download by the IT team is recorded for 🔄 Check with Snipe-IT.',
     files: [['csv', '🧾 CSV for Snipe-IT', 'Upload this file in Snipe-IT → Admin → Import'], ['xlsx', '📊 Excel', 'Same rows + "Not in upload" + "How to upload"']], draftInfo: true },
   { group: 'Inventory', id: 'users',    title: 'User Inventory',   desc: 'All people, keyed by ID — edit & re-upload below to sync.' },
   { group: 'Inventory', id: 'servers',  title: 'Server Inventory', desc: 'All servers with hostname, IP, OS, specs.' },
@@ -54,6 +54,9 @@ function renderReports(u) {
   document.getElementById('report-grid').innerHTML = groups.map(g =>
     `<div class="rep-group"><div class="rep-group-title">${g}</div><div class="rep-list">${list.filter(r => r.group === g).map(card).join('')}</div></div>`).join('');
   document.querySelectorAll('[data-merge]').forEach(b => b.addEventListener('click', () => mergeOldDraft(b)));
+  // IT team: compare the app with the last exported Snipe-IT upload file.
+  const upBtns = team === 'IT' && document.querySelector('#snipe-draft') && document.querySelector('#snipe-draft').closest('.rep-row').querySelector('.rep-btns');
+  if (upBtns) upBtns.insertAdjacentHTML('beforeend', '<a class="btn btn-sm rep-check" href="/snipeit-check.html" title="What changed in the app since the last export to Snipe-IT; confirm when Snipe-IT is updated">🔄 Check with Snipe-IT</a>');
   loadDraftInfo();
 }
 

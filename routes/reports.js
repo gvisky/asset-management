@@ -12,6 +12,7 @@ const { PERSONNEL_COLUMNS } = require('../lib/personnel-columns');
 const { PARTS, PART_WORD, CONDITION_LABEL, MODEL_PARTS, SHARED_PARTS, parseParts, conditionOf, computeSpares } = require('../lib/parts');
 const { inScope } = require('../lib/scope');
 const SnipeExport = require('../lib/snipeit-export');
+const SnipeSync = require('../lib/snipeit-sync');
 
 router.use(requireAuth);
 // HR-only users (no Asset Inventory access) can't use the asset reports/export.
@@ -371,14 +372,23 @@ router.delete('/snipeit-upload/draft', wrap(async (req, res) => {
   await audit(req.user, 'DELETE', null, 'Snipe-IT old draft removed from the upload file');
   res.json({ ok: true });
 }));
-async function snipeitUpload(req, res, kind) {
+// The rows of the upload file for this user (country scope): our assets + the kept old draft, merged.
+async function currentUpload(req) {
   const sc = scoped(req);
   const raw = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params);
   const people = await all("SELECT display_name, email, employee_id, ad_sam, ad_email FROM personnel WHERE COALESCE(employee_id, '') <> ''");
   let data = SnipeExport.build(raw, people);
   const d = await keptDraft();
   if (d && Array.isArray(d.rows) && d.rows.length) data = SnipeExport.merge(data, scopeOld(req, d.rows));
-  const up = SnipeExport.uploadRows(data);
+  return { up: SnipeExport.uploadRows(data), draft: d };
+}
+async function snipeitUpload(req, res, kind) {
+  const { up, draft: d } = await currentUpload(req);
+  // A download by the IT team is what goes into Snipe-IT: it becomes the Snipe-IT copy for "Check with Snipe-IT".
+  if (isTeam(req, 'IT')) {
+    const list = scopeList(req);
+    await SnipeSync.recordExport(req.user, up.rows, kind, list ? list.join(', ') : 'All countries');
+  }
   const stamp = new Date().toISOString().slice(0, 10);
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   if (kind === 'csv') {
@@ -393,6 +403,24 @@ async function snipeitUpload(req, res, kind) {
 }
 router.get('/snipeit-upload.csv', wrap((req, res) => snipeitUpload(req, res, 'csv')));
 router.get('/snipeit-upload.xlsx', wrap((req, res) => snipeitUpload(req, res, 'xlsx')));
+
+// ── Check with Snipe-IT (IT team): the app now vs the last exported upload file (lib/snipeit-sync.js) ──
+//   GET  /api/reports/snipeit-check            → { lastExport, counts, changes[] }
+//   POST /api/reports/snipeit-check/confirm { tags: [] }  "Snipe-IT updated" → those rows stop showing
+const itOnly = (req, res, next) => (isTeam(req, 'IT') ? next() : res.status(403).json({ error: 'IT team only' }));
+router.get('/snipeit-check', itOnly, wrap(async (req, res) => {
+  const { up } = await currentUpload(req);
+  const r = await SnipeSync.compare(up, scopeList(req));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ...r, untagged: up.left.length });
+}));
+router.post('/snipeit-check/confirm', itOnly, wrap(async (req, res) => {
+  const tags = Array.isArray(req.body && req.body.tags) ? req.body.tags.slice(0, 5000) : [];
+  if (!tags.length) return res.status(400).json({ error: 'Nothing selected' });
+  const { up } = await currentUpload(req);
+  const n = await SnipeSync.confirm(req.user, tags, up, scopeList(req));
+  res.json({ ok: true, confirmed: n });
+}));
 router.get('/snipeit-export.csv', wrap((req, res) => snipeitExport(req, res, 'csv')));
 router.post('/snipeit-export.xlsx', wrap((req, res) => snipeitExport(req, res, 'xlsx')));
 
