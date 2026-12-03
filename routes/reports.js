@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { all } = require('../db/database');
+const { all, getMeta, setMeta, audit } = require('../db/database');
 const { buildExcelReport } = require('../lib/report-excel');
 const { buildPdfReport } = require('../lib/report-pdf');
 const D = require('../lib/report-dashboards');
@@ -11,6 +11,7 @@ const { ASSET_COLUMNS } = require('../lib/asset-columns');
 const { PERSONNEL_COLUMNS } = require('../lib/personnel-columns');
 const { PARTS, PART_WORD, CONDITION_LABEL, MODEL_PARTS, SHARED_PARTS, parseParts, conditionOf, computeSpares } = require('../lib/parts');
 const { inScope } = require('../lib/scope');
+const SnipeExport = require('../lib/snipeit-export');
 
 router.use(requireAuth);
 // HR-only users (no Asset Inventory access) can't use the asset reports/export.
@@ -311,6 +312,90 @@ function reportMeta(req) {
   const generated = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' (UTC+7)';
   return { generated, by: req.user && (req.user.full_name || req.user.username), scope: list ? `Countries: ${list.join(', ')}` : 'All countries' };
 }
+// ── GET /api/reports/snipeit-export.xlsx | .csv — our assets in the Hayat Snipe-IT draft layout ──
+// xlsx: "Snipe-IT draft" (category heading rows, like the draft file) + "Import (flat)" + "Check" (what to fix first).
+// csv: the flat rows only, for Snipe-IT → Admin → Import. POST .xlsx { xlsx_base64 } = merged with the old draft
+// (column A "Source": Old + our system / Old only / Our system). Country scope as every other report. See lib/snipeit-export.js.
+async function snipeitExport(req, res, kind) {
+  const sc = scoped(req);
+  const raw = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params);
+  const people = await all("SELECT display_name, email, employee_id FROM personnel WHERE COALESCE(employee_id, '') <> ''");
+  let data = SnipeExport.build(raw, people);
+  if (req.method === 'POST') {   // with the old draft: one row per asset, column A says where it comes from
+    const b64 = req.body && req.body.xlsx_base64;
+    if (!b64) return res.status(400).json({ error: 'No file' });
+    let old;
+    try { old = SnipeExport.readOld(Buffer.from(b64, 'base64')); } catch { return res.status(400).json({ error: 'Could not read the Excel file' }); }
+    if (!old.length) return res.status(400).json({ error: 'No rows found — the file needs a header row with "Asset Number(SAP)"' });
+    // The IT team's upload is kept on the server: the "Snipe-IT upload file" report merges it every time.
+    if (isTeam(req, 'IT')) {
+      await setMeta(DRAFT_KEY, JSON.stringify({ name: String(req.body.name || 'old draft.xlsx').slice(0, 120), at: reportMeta(req).generated,
+        by: req.user.full_name || req.user.username, rows: old }));
+      await audit(req.user, 'IMPORT', null, `Snipe-IT old draft kept for the upload file (${old.length} rows)`);
+    }
+    data = SnipeExport.merge(data, scopeOld(req, old));
+  }
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  if (kind === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="snipeit-import-${stamp}.csv"`);
+    return res.send(SnipeExport.csv(data));
+  }
+  const buf = await SnipeExport.xlsx(data, reportMeta(req));
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="snipeit-${data.merged ? 'old-and-ours' : 'draft'}-${stamp}.xlsx"`);
+  res.send(Buffer.from(buf));
+}
+router.get('/snipeit-export.xlsx', wrap((req, res) => snipeitExport(req, res, 'xlsx')));
+
+// ── Snipe-IT upload file: our assets + the kept old draft, merged, in the 18 columns only (one row per asset) ──
+//   GET /api/reports/snipeit-upload.csv | .xlsx   (xlsx: upload sheet + "Not in upload" + "How to upload")
+//   GET /api/reports/snipeit-upload/info          → { draft: { name, at, by, rows } | null }
+//   DELETE /api/reports/snipeit-upload/draft      (IT team) forget the old draft
+const DRAFT_KEY = 'snipeit_old_draft';
+async function keptDraft() { try { const v = await getMeta(DRAFT_KEY); return v ? JSON.parse(v) : null; } catch { return null; } }
+// Old rows of the countries this user may see (by Company "Hayat <country>"); everyone with all countries gets all rows.
+function scopeOld(req, rows) {
+  const list = scopeList(req);
+  if (!list) return rows;
+  return rows.filter(r => list.some(c => String(r[15] || '').toLowerCase().includes(String(c).toLowerCase())));
+}
+router.get('/snipeit-upload/info', wrap(async (req, res) => {
+  const d = await keptDraft();
+  res.json({ draft: d ? { name: d.name, at: d.at, by: d.by, rows: (d.rows || []).length } : null, canClear: isTeam(req, 'IT') });
+}));
+router.delete('/snipeit-upload/draft', wrap(async (req, res) => {
+  if (!isTeam(req, 'IT')) return res.status(403).json({ error: 'IT team only' });
+  await setMeta(DRAFT_KEY, '');
+  await audit(req.user, 'DELETE', null, 'Snipe-IT old draft removed from the upload file');
+  res.json({ ok: true });
+}));
+async function snipeitUpload(req, res, kind) {
+  const sc = scoped(req);
+  const raw = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params);
+  const people = await all("SELECT display_name, email, employee_id FROM personnel WHERE COALESCE(employee_id, '') <> ''");
+  let data = SnipeExport.build(raw, people);
+  const d = await keptDraft();
+  if (d && Array.isArray(d.rows) && d.rows.length) data = SnipeExport.merge(data, scopeOld(req, d.rows));
+  const up = SnipeExport.uploadRows(data);
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  if (kind === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="snipeit-upload-${stamp}.csv"`);
+    return res.send(SnipeExport.csvRows(up.rows));
+  }
+  const buf = await SnipeExport.uploadXlsx(up, reportMeta(req), d && d.rows ? { name: d.name, at: d.at, by: d.by, rows: d.rows.length } : null);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="snipeit-upload-${stamp}.xlsx"`);
+  res.send(Buffer.from(buf));
+}
+router.get('/snipeit-upload.csv', wrap((req, res) => snipeitUpload(req, res, 'csv')));
+router.get('/snipeit-upload.xlsx', wrap((req, res) => snipeitUpload(req, res, 'xlsx')));
+router.get('/snipeit-export.csv', wrap((req, res) => snipeitExport(req, res, 'csv')));
+router.post('/snipeit-export.xlsx', wrap((req, res) => snipeitExport(req, res, 'xlsx')));
+
 router.get('/:name', wrap(async (req, res) => {
   const raw = String(req.params.name);
   const pdf = /\.pdf$/i.test(raw) || req.query.format === 'pdf';
