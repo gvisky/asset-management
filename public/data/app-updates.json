@@ -4,7 +4,8 @@
     "title": "Snipe-IT export in the Hayat draft layout",
     "items": [
       "Reports → Inventory → Snipe-IT export: every asset in the 18 columns of the Snipe-IT draft (Asset Number(SAP), Category, Username, Serial, Cost Center, Purchasing Price, Company Code …).",
-      "Excel: the draft layout with a heading per category, a flat sheet ready for the Snipe-IT importer and a Check sheet listing what to fix first (no asset number, no serial, no type). CSV: the flat rows for Snipe-IT → Admin → Import."
+      "Excel: the draft layout with a heading per category, a flat sheet ready for the Snipe-IT importer and a Check sheet listing what to fix first (no asset number, no serial, no type). CSV: the flat rows for Snipe-IT → Admin → Import.",
+      "Column A \"Source\" shows where each row comes from. 🔀 Excel + old draft: choose the old draft file and get one list — \"Old + our system\" (same ECC asset number or serial), \"Old only\", \"Our system\" — sorted in that order per category. Asset Number(SAP) is now the ECC code, as in the draft."
     ]
   },
   {

@@ -314,12 +314,21 @@ function reportMeta(req) {
 }
 // ── GET /api/reports/snipeit-export.xlsx | .csv — our assets in the Hayat Snipe-IT draft layout ──
 // xlsx: "Snipe-IT draft" (category heading rows, like the draft file) + "Import (flat)" + "Check" (what to fix first).
-// csv: the flat rows only, for Snipe-IT → Admin → Import. Country scope as every other report. See lib/snipeit-export.js.
+// csv: the flat rows only, for Snipe-IT → Admin → Import. POST .xlsx { xlsx_base64 } = merged with the old draft
+// (column A "Source": Old + our system / Old only / Our system). Country scope as every other report. See lib/snipeit-export.js.
 async function snipeitExport(req, res, kind) {
   const sc = scoped(req);
   const raw = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params);
   const people = await all("SELECT display_name, email, employee_id FROM personnel WHERE COALESCE(employee_id, '') <> ''");
-  const data = SnipeExport.build(raw, people);
+  let data = SnipeExport.build(raw, people);
+  if (req.method === 'POST') {   // with the old draft: one row per asset, column A says where it comes from
+    const b64 = req.body && req.body.xlsx_base64;
+    if (!b64) return res.status(400).json({ error: 'No file' });
+    let old;
+    try { old = SnipeExport.readOld(Buffer.from(b64, 'base64')); } catch { return res.status(400).json({ error: 'Could not read the Excel file' }); }
+    if (!old.length) return res.status(400).json({ error: 'No rows found — the file needs a header row with "Asset Number(SAP)"' });
+    data = SnipeExport.merge(data, old);
+  }
   const stamp = new Date().toISOString().slice(0, 10);
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   if (kind === 'csv') {
@@ -329,11 +338,12 @@ async function snipeitExport(req, res, kind) {
   }
   const buf = await SnipeExport.xlsx(data, reportMeta(req));
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="snipeit-draft-${stamp}.xlsx"`);
+  res.setHeader('Content-Disposition', `attachment; filename="snipeit-${data.merged ? 'old-and-ours' : 'draft'}-${stamp}.xlsx"`);
   res.send(Buffer.from(buf));
 }
 router.get('/snipeit-export.xlsx', wrap((req, res) => snipeitExport(req, res, 'xlsx')));
 router.get('/snipeit-export.csv', wrap((req, res) => snipeitExport(req, res, 'csv')));
+router.post('/snipeit-export.xlsx', wrap((req, res) => snipeitExport(req, res, 'xlsx')));
 
 router.get('/:name', wrap(async (req, res) => {
   const raw = String(req.params.name);
