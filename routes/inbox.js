@@ -35,6 +35,7 @@ async function build(req) {
     servers: asset && !viewer ? call(req, '/api/servers/needs-info') : null,
     ot: it || ot ? call(req, '/api/servers/ot-attention') : null,
     leavers: it || hr ? call(req, '/api/leavers') : null,
+    hrReports: it ? call(req, '/api/hr-review/reports?status=open') : null,
     health: it ? call(req, '/api/health') : null,
   };
   const r = {}; await Promise.all(Object.entries(jobs).map(async ([k, p]) => { r[k] = p ? await p : null; }));
@@ -58,12 +59,13 @@ async function build(req) {
   if (r.ot && Array.isArray(r.ot.groups)) {
     area('ot', 'OT', 'OT', '/ot-attention.html', r.ot.groups.map(g => ({ key: g.key, label: g.title, count: (g.rows || []).length, href: '/ot-attention.html#' + g.key, hint: g.fix })));
   }
-  if (r.leavers && Array.isArray(r.leavers.list)) {
-    const open = r.leavers.list.filter(p => p.open > 0);
+  if ((r.leavers && Array.isArray(r.leavers.list)) || r.hrReports) {
+    const open = ((r.leavers && r.leavers.list) || []).filter(p => p.open > 0);
     const late = open.filter(p => p.days_left != null && p.days_left < 0);
     area('people', 'People', 'IT / HR', '/leavers.html', [
       { key: 'leavers_late', label: 'Leavers already gone with open checklist items', count: late.length, href: '/leavers.html' },
       { key: 'leavers_open', label: 'Leavers coming up with open checklist items', count: open.length - late.length, href: '/leavers.html' },
+      { key: 'hr_left', label: 'HR says no longer working — set to No Hayat Member', count: r.hrReports ? (r.hrReports.rows || []).length : 0, href: '/user-inventory.html' },
     ]);
   }
   if (r.health) {

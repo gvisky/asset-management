@@ -1353,6 +1353,18 @@ async function migrate() {
       kind TEXT DEFAULT '', ref_type TEXT DEFAULT '', ref_id INTEGER, label TEXT DEFAULT '', summary TEXT DEFAULT '', site TEXT DEFAULT '',
       before TEXT DEFAULT '', after TEXT DEFAULT '', restored_at TEXT DEFAULT NULL, restored_by TEXT DEFAULT '', restore_of INTEGER DEFAULT NULL)`);
 
+  // HR review links (routes/hr-review.js): one shared link per country; HR ticks who no longer works here.
+  await backend.script(`CREATE TABLE IF NOT EXISTS hr_review_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, country TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created_by TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')), expires_at TEXT NOT NULL, closed_at TEXT DEFAULT NULL, closed_by TEXT DEFAULT '',
+      opens INTEGER DEFAULT 0, last_open_at TEXT DEFAULT NULL);
+    CREATE TABLE IF NOT EXISTS hr_review_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, link_id INTEGER, country TEXT DEFAULT '', person_id INTEGER, person_name TEXT DEFAULT '',
+      person_email TEXT DEFAULT '', leaving_date TEXT DEFAULT '', note TEXT DEFAULT '', reporter TEXT DEFAULT '', ip TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')), status TEXT DEFAULT 'open', decided_by TEXT DEFAULT '', decided_at TEXT DEFAULT NULL);
+    CREATE INDEX IF NOT EXISTS idx_hrr_status ON hr_review_reports(status);
+    CREATE INDEX IF NOT EXISTS idx_hrr_person ON hr_review_reports(person_id);`);
+
   // Write-once change log (lib/changelog.js): every change is ONE row of audit_log, with the structured parts the
   // Network map port history and the OT activity page need. net_port_log and ot_activity are no longer written; their
   // rows are copied once into audit_log (legacy = 'portlog' | 'ot') and the old tables stay as a read-only backup.
