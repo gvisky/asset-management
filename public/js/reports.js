@@ -8,6 +8,7 @@ const REPORTS = [
     files: [['xlsx', '📊 Excel', 'Draft layout + flat import sheet + Check sheet'], ['csv', '🧾 CSV', 'Flat rows for the Snipe-IT importer']], merge: true, itAdmin: true },
   { group: 'Inventory', id: 'snipeit-upload', title: 'Snipe-IT upload file', desc: 'IT admins. Ready for Snipe-IT → Admin → Import: the Snipe-IT list merged with the old draft (kept on the server after 🔀 Excel + old draft), the 18 draft columns only, one row per asset. CSV to upload; Excel adds the rows left out and how to map the columns. A download by the IT team is recorded for 🔄 Check with Snipe-IT.',
     files: [['csv', '🧾 CSV for Snipe-IT', 'Upload this file in Snipe-IT → Admin → Import'], ['xlsx', '📊 Excel', 'Same rows + "Not in upload" + "How to upload"']], draftInfo: true, itAdmin: true },
+  { group: 'Inventory', id: 'sap-mapping', title: 'SAP mapping (accounting file)', desc: 'IT admins. Upload the SAP fixed-asset file from accounting (Asset S4, Description SAP, Purchase Date, Currency, Cost Center SAP, Quantity): what is only in SAP, only in the app, suggested links and differences; saves SAP Description / SAP Cost Center on the assets.', href: '/sap-mapping.html', hrefLabel: '🔗 Open', itAdmin: true },
   { group: 'Inventory', id: 'users',    title: 'User Inventory',   desc: 'All people, keyed by ID — edit & re-upload below to sync.' },
   { group: 'Inventory', id: 'servers',  title: 'Server Inventory', desc: 'All servers with hostname, IP, OS, specs.' },
   { group: 'Inventory', id: 'summary',  title: 'Asset Summary',    desc: 'Counts by status, location, country, cost center & asset type.' },
@@ -39,7 +40,7 @@ function card(r) {
     <div class="rep-btns">${r.files ? r.files.map(([ext, label, tip]) => `
       <a class="btn btn-sm rep-${ext}" href="/api/reports/${r.id}.${ext}?t=${t}" download title="${tip}">${label}</a>`).join('')
       + (r.merge ? `<button type="button" class="btn btn-sm rep-merge" data-merge="${r.id}" title="Choose the old draft file (.xlsx): one row per asset — Old + our system (old asset number kept) / Old only / Our system; column B keeps our ECC · S4 codes">🔀 Excel + old draft</button>` : '') : r.href ? `
-      <a class="btn btn-sm rep-html" href="${r.href}" target="_blank" rel="noopener" title="Open the comparison page (print / save as PDF from there)">🌐 HTML</a>` : `
+      <a class="btn btn-sm rep-html" href="${r.href}" ${r.hrefLabel ? '' : 'target="_blank" rel="noopener" '}title="${r.hrefLabel ? 'Open the page' : 'Open the comparison page (print / save as PDF from there)'}">${r.hrefLabel || '🌐 HTML'}</a>` : `
       <a class="btn btn-sm rep-xlsx" href="/api/reports/${r.id}.xlsx?t=${t}" download title="Dashboard with charts + raw data sheets">📊 Excel</a>
       <a class="btn btn-sm rep-pdf" href="/api/reports/${r.id}.pdf?t=${t}" download title="Dashboard with charts">📄 PDF</a>
       <a class="btn btn-sm rep-html" href="/api/reports/${r.id}.html?t=${t}" target="_blank" rel="noopener" title="Interactive page: switch country, sort, hover the bars, search the data, CSV">🌐 HTML</a>`}

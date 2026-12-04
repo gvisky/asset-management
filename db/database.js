@@ -1028,6 +1028,12 @@ async function migrate() {
   if (!acols.includes('asset_s4'))          await backend.run("ALTER TABLE assets ADD COLUMN asset_s4 TEXT DEFAULT ''");
   if (!acols.includes('asset_description')) await backend.run("ALTER TABLE assets ADD COLUMN asset_description TEXT DEFAULT ''");
   if (!acols.includes('cost_center_desc'))  await backend.run("ALTER TABLE assets ADD COLUMN cost_center_desc TEXT DEFAULT ''");
+  // SAP values from the accounting file (Assets → SAP mapping, lib/sap-accounting.js). Kept apart from the IT fields
+  // (Asset Description, Cost Center): they are what SAP says, refreshed on every accounting import.
+  for (const [col, def] of [['sap_description', "TEXT DEFAULT ''"], ['sap_cost_center', "TEXT DEFAULT ''"], ['sap_purchase_date', "TEXT DEFAULT ''"],
+    ['sap_currency', "TEXT DEFAULT ''"], ['sap_quantity', "INTEGER DEFAULT NULL"], ['sap_synced_at', "TEXT DEFAULT ''"]]) {
+    if (!acols.includes(col)) await backend.run(`ALTER TABLE assets ADD COLUMN ${col} ${def}`);
+  }
   // Asset Type (Laptop, Screen, IP phone, …) — for grouping/filtering the inventory.
   if (!acols.includes('asset_type'))        await backend.run("ALTER TABLE assets ADD COLUMN asset_type TEXT DEFAULT ''");
   // user_locked = 1 once any member changed User Name / AD Name (a holder change);
@@ -1363,6 +1369,10 @@ async function migrate() {
       rows INTEGER DEFAULT 0, scope TEXT DEFAULT '');
     -- Records taken out of the Snipe-IT list only (the asset / server itself stays in the app).
     -- key: asset:<id> | server:<id> | old:<asset number>; tags: JSON list of its asset numbers (old draft rows too).
+    -- The last accounting (SAP fixed asset) file, one row per Asset S4 code — Assets → SAP mapping.
+    CREATE TABLE IF NOT EXISTS sap_assets (
+      s4 TEXT PRIMARY KEY, description TEXT DEFAULT '', lines TEXT DEFAULT '[]', purchase_date TEXT DEFAULT '', currency TEXT DEFAULT '',
+      cost_center TEXT DEFAULT '', quantity INTEGER DEFAULT 1, country TEXT DEFAULT '', imported_at TEXT DEFAULT '', imported_by TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS snipeit_excluded (
       key TEXT PRIMARY KEY, tags TEXT DEFAULT '[]', label TEXT DEFAULT '', country TEXT DEFAULT '',
       at TEXT DEFAULT (datetime('now')), by_user TEXT DEFAULT '');`);
