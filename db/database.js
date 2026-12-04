@@ -1370,6 +1370,8 @@ async function migrate() {
     -- Records taken out of the Snipe-IT list only (the asset / server itself stays in the app).
     -- key: asset:<id> | server:<id> | old:<asset number>; tags: JSON list of its asset numbers (old draft rows too).
     -- The last accounting (SAP fixed asset) file, one row per Asset S4 code — Assets → SAP mapping.
+    -- "Only in SAP" rows IT removed from the mapping (not IT assets: safe box, cleaning machine …). SAP is not changed.
+    CREATE TABLE IF NOT EXISTS sap_ignored (s4 TEXT PRIMARY KEY, description TEXT DEFAULT '', reason TEXT DEFAULT '', at TEXT DEFAULT '', by_user TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS sap_assets (
       s4 TEXT PRIMARY KEY, description TEXT DEFAULT '', lines TEXT DEFAULT '[]', purchase_date TEXT DEFAULT '', currency TEXT DEFAULT '',
       cost_center TEXT DEFAULT '', quantity INTEGER DEFAULT 1, country TEXT DEFAULT '', imported_at TEXT DEFAULT '', imported_by TEXT DEFAULT '');

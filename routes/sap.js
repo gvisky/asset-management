@@ -34,6 +34,10 @@ async function storedSap() {
       quantity: Number(r.quantity) || 1, country: r.country };
   });
 }
+async function ignoredMap() {
+  const k = (v) => String(v || '').replace(/\s+/g, '').toUpperCase();
+  return new Map((await all('SELECT * FROM sap_ignored')).map(r => [k(r.s4), r]));
+}
 async function lastImport() { try { const v = await getMeta(LAST_KEY); return v ? JSON.parse(v) : null; } catch { return null; } }
 function readBody(req) {
   const b64 = req.body && req.body.xlsx_base64;
@@ -49,14 +53,14 @@ router.get('/mapping', wrap(async (req, res) => {
   const sap = await storedSap();
   const { assets, servers } = await appRecords(req);
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ last: await lastImport(), ...(sap.length ? Sap.compare(sap, assets, servers) : { rows: [], counts: null, countries: [] }) });
+  res.json({ last: await lastImport(), ...(sap.length ? Sap.compare(sap, assets, servers, await ignoredMap()) : { rows: [], counts: null, countries: [] }) });
 }));
 
 router.post('/preview', wrap(async (req, res) => {
   let f; try { f = readBody(req); } catch (e) { return fail(res, e); }
   const { assets, servers } = await appRecords(req);
   res.json({ file: { name: String(req.body.name || ''), sheet: f.sheet, lines: f.lines, records: f.records.length }, last: await lastImport(),
-    ...Sap.compare(f.records, assets, servers) });
+    ...Sap.compare(f.records, assets, servers, await ignoredMap()) });
 }));
 
 router.post('/apply', wrap(async (req, res) => {
@@ -99,7 +103,7 @@ router.post('/apply', wrap(async (req, res) => {
   }
   await batch(stmts);
   const fresh = await appRecords(req);
-  const result = Sap.compare(f.records, fresh.assets, fresh.servers);
+  const result = Sap.compare(f.records, fresh.assets, fresh.servers, await ignoredMap());
   const last = { at, by, name: String(req.body.name || '').slice(0, 120), sheet: f.sheet, lines: f.lines, records: f.records.length,
     written, linked, datesFilled, datesReplaced, counts: result.counts };
   await setMeta(LAST_KEY, JSON.stringify(last));
@@ -132,9 +136,88 @@ router.post('/merge', wrap(async (req, res) => {
   res.json({ ok: true, keep: keep.id, drop: drop.id, filled: sets });
 }));
 
+
+// ── "Only in SAP" rows: add to the app, link to an app asset, or remove from the mapping ──
+async function sapRecord(s4) {
+  const r = await get('SELECT * FROM sap_assets WHERE s4 = ?', [String(s4 || '').trim()]);
+  if (!r) { const e = new Error('This S4 code is not in the current SAP list'); e.status = 404; throw e; }
+  return r;
+}
+const sapFields = (r, at) => [r.description, r.cost_center, r.purchase_date, r.currency, Number(r.quantity) || 1, at];
+const SAP_SET = 'sap_description = ?, sap_cost_center = ?, sap_purchase_date = ?, sap_currency = ?, sap_quantity = ?, sap_synced_at = ?';
+
+// POST /api/sap/add { s4, asset_type, brand_model, serial_no, computer_no, location, department, user_name, ad_name, status }
+// → a new asset made through the normal Add (POST /api/assets as this user), with the S4 code and SAP's values.
+router.post('/add', wrap(async (req, res) => {
+  let r; try { r = await sapRecord(req.body && req.body.s4); } catch (e) { return fail(res, e); }
+  if (await get("SELECT id FROM assets WHERE asset_s4 = ? AND deleted_at IS NULL", [r.s4])) return res.status(409).json({ error: `An asset with S4 ${r.s4} is already in the app` });
+  const b = req.body || {}, s = (v) => String(v == null ? '' : v).trim().slice(0, 200);
+  const at = nowSql(), by = req.user.full_name || req.user.username;
+  const body = { country: r.country || 'Vietnam', asset_s4: r.s4, asset_description: r.description, cost_center: r.cost_center, purchase_date: r.purchase_date,
+    asset_type: s(b.asset_type), brand_model: s(b.brand_model) || r.description, serial_no: s(b.serial_no), computer_no: s(b.computer_no),
+    location: s(b.location), department: s(b.department), user_name: s(b.user_name), ad_name: s(b.ad_name),
+    status: ['Active', 'Stock', 'Broken'].includes(b.status) ? b.status : 'Active',
+    history_usage: `${at.slice(0, 10)}: added from the SAP accounting file (S4 ${r.s4}) by ${by}` };
+  const port = req.socket && req.socket.localPort ? req.socket.localPort : (process.env.PORT || 3000);
+  const resp = await fetch(`http://127.0.0.1:${port}/api/assets`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie: req.headers.cookie || '' }, body: JSON.stringify(body) });
+  const j = await resp.json().catch(() => ({}));
+  if (!resp.ok) return res.status(resp.status).json({ error: j.error || `Could not add (${resp.status})` });
+  await run(`UPDATE assets SET ${SAP_SET} WHERE id = ?`, [...sapFields(r, at), j.id]);
+  await audit(req.user, 'CREATE', j.id, `SAP mapping: asset #${j.id} added from the SAP accounting file (S4 ${r.s4} ${r.description})`);
+  res.json({ ok: true, id: j.id });
+}));
+
+// POST /api/sap/link { s4, asset_id } — the app asset that is this SAP record gets the S4 code (and SAP's values).
+router.post('/link', wrap(async (req, res) => {
+  let r; try { r = await sapRecord(req.body && req.body.s4); } catch (e) { return fail(res, e); }
+  const a = await get('SELECT * FROM assets WHERE id = ? AND deleted_at IS NULL', [Number(req.body && req.body.asset_id)]);
+  if (!a) return res.status(404).json({ error: 'Asset not found' });
+  const cs = countrySql(req, 'country');
+  if (cs.clause && !(await get(`SELECT id FROM assets WHERE id = ? AND ${cs.clause}`, [a.id, ...cs.params]))) return res.status(403).json({ error: 'Not in your countries' });
+  const old = String(a.asset_s4 || '').trim();
+  if (old && old !== r.s4 && await get('SELECT s4 FROM sap_assets WHERE s4 = ?', [old])) {
+    return res.status(409).json({ error: `Asset #${a.id} already has S4 ${old}, which SAP also has — check which one is right and change it by hand` });
+  }
+  const at = nowSql(), by = req.user.full_name || req.user.username;
+  const line = `${at.slice(0, 10)}: Asset S4 ${old ? old + ' → ' : ''}${r.s4} linked from the SAP accounting file (${by})`;
+  // Empty Purchase Date / Cost Center / Asset Description are filled from SAP; filled ones are kept.
+  const fill = (col) => `${col} = CASE WHEN TRIM(COALESCE(${col}, '')) = '' THEN ? ELSE ${col} END`;
+  await run(`UPDATE assets SET asset_s4 = ?, ${SAP_SET}, ${fill('purchase_date')}, ${fill('cost_center')}, ${fill('asset_description')},
+      history_usage = TRIM(COALESCE(history_usage, '') || ?, char(10) || ' ') WHERE id = ?`,
+    [r.s4, ...sapFields(r, at), r.purchase_date, r.cost_center, r.description, '\n' + line, a.id]);
+  await audit(req.user, 'UPDATE', a.id, `SAP mapping: asset #${a.id} linked to S4 ${r.s4}${old ? ` (was ${old})` : ''}`);
+  res.json({ ok: true, id: a.id });
+}));
+
+// POST /api/sap/ignore { s4s: [], reason } / POST /api/sap/unignore { s4s: [] } — out of / back into "Only in SAP".
+router.post('/ignore', wrap(async (req, res) => {
+  const s4s = (Array.isArray(req.body && req.body.s4s) ? req.body.s4s : []).map(v => String(v).trim()).filter(Boolean).slice(0, 2000);
+  if (!s4s.length) return res.status(400).json({ error: 'Nothing selected' });
+  const reason = String(req.body.reason || '').trim().slice(0, 200), at = nowSql(), by = req.user.full_name || req.user.username;
+  const stmts = [];
+  for (const s4 of s4s) {
+    const r = await get('SELECT description FROM sap_assets WHERE s4 = ?', [s4]);
+    stmts.push({ sql: `INSERT INTO sap_ignored (s4, description, reason, at, by_user) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(s4) DO UPDATE SET description = excluded.description, reason = excluded.reason, at = excluded.at, by_user = excluded.by_user`,
+      args: [s4, r ? r.description : '', reason, at, by] });
+  }
+  await batch(stmts);
+  await audit(req.user, 'UPDATE', null, `SAP mapping: removed from "Only in SAP" (SAP not changed): ${s4s.slice(0, 20).join(', ')}${s4s.length > 20 ? ` … (${s4s.length})` : ''}${reason ? ' — ' + reason : ''}`);
+  res.json({ ok: true, removed: s4s.length });
+}));
+router.post('/unignore', wrap(async (req, res) => {
+  const s4s = (Array.isArray(req.body && req.body.s4s) ? req.body.s4s : []).map(v => String(v).trim()).filter(Boolean).slice(0, 2000);
+  if (!s4s.length) return res.status(400).json({ error: 'Nothing selected' });
+  await batch(s4s.map(s4 => ({ sql: 'DELETE FROM sap_ignored WHERE s4 = ?', args: [s4] })));
+  await audit(req.user, 'UPDATE', null, `SAP mapping: back in "Only in SAP": ${s4s.slice(0, 20).join(', ')}`);
+  res.json({ ok: true });
+}));
+
 // ── Excel ───────────────────────────────────────────────────────────────────
 const KINDS = [
   ['sapOnly', 'Only in SAP', 'In the accounting file, not in the app — add the asset or put the S4 code on it'],
+  ['ignored', 'Removed (not IT)', '"Only in SAP" rows IT removed from the mapping — SAP is not changed'],
   ['suggest', 'Suggested links', 'Not in the app by S4, but the SAP description names an app asset (serial / PC no.)'],
   ['notInSap', 'Not in SAP', 'App asset with an S4 code SAP does not have — disposed in SAP, or a wrong code'],
   ['noS4', 'No S4 code', 'App asset without an S4 code'],
@@ -146,7 +229,7 @@ router.get('/mapping.xlsx', wrap(async (req, res) => {
   const sap = await storedSap();
   if (!sap.length) return res.status(400).json({ error: 'No accounting file imported yet' });
   const { assets, servers } = await appRecords(req);
-  const r = Sap.compare(sap, assets, servers), last = await lastImport();
+  const r = Sap.compare(sap, assets, servers, await ignoredMap()), last = await lastImport();
   const wb = new ExcelJS.Workbook(); wb.creator = 'Hayat IT Asset Management';
   const sum = wb.addWorksheet('Summary');
   sum.addRow(['SAP mapping — accounting file vs IT assets']).font = { bold: true, size: 14 };
@@ -163,7 +246,7 @@ router.get('/mapping.xlsx', wrap(async (req, res) => {
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
     for (const x of list) {
       const s = x.sap || {}, apps = (x.app && x.app.length) ? x.app : [null];
-      const note = [x.how, ...x.diffs.map(d => d.text), ...(x.servers || []).map(v => `Server #${v.id} ${v.hostname || v.model}`)].filter(Boolean).join('; ');
+      const note = [x.ignored && `Removed ${x.ignored.at} by ${x.ignored.by}${x.ignored.reason ? ': ' + x.ignored.reason : ''}`, x.how, ...x.diffs.map(d => d.text), ...(x.servers || []).map(v => `Server #${v.id} ${v.hostname || v.model}`)].filter(Boolean).join('; ');
       for (const a of apps) ws.addRow([s.s4 || '', s.description || '', s.parts || '', s.purchase_date || '', s.currency || '', s.cost_center || '', s.quantity || '',
         a ? a.id : '', a ? a.asset_code : '', a ? a.asset_s4 : '', a ? a.type : '', a ? a.model : '', a ? a.serial : '', a ? a.pc : '', a ? a.user : '',
         a ? a.status : '', a ? a.country : '', a ? a.location : '', a ? a.purchase_date : '', a ? a.cost_center : '', a ? a.asset_description : '', note]);
