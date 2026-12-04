@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { all, get, getMeta, setMeta, audit } = require('../db/database');
+const { all, get, batch, getMeta, setMeta, audit } = require('../db/database');
 const { buildExcelReport } = require('../lib/report-excel');
 const { buildPdfReport } = require('../lib/report-pdf');
 const D = require('../lib/report-dashboards');
@@ -321,17 +321,31 @@ function reportMeta(req) {
 // Snipe-IT list, reports, check and upload: IT admins only.
 const snipeAdmin = (req, res, next) => (isITAdmin(req.user) ? next() : res.status(403).json({ error: 'IT admin only' }));
 // The records that belong in Snipe-IT (lib/snipeit-export.js assetInSnipe / serverInSnipe), built into the 18 columns.
+// Taken out of the Snipe-IT list (🗑 on the list): { keys: Set('asset:1', …), tags: Set(asset numbers), list }
+async function snipeExcluded() {
+  const list = await all('SELECT key, tags, label, country, at, by_user FROM snipeit_excluded ORDER BY at DESC');
+  const tags = new Set();
+  for (const x of list) { try { JSON.parse(x.tags || '[]').forEach(t => { const k = SnipeExport.normTag(t); if (k) tags.add(k); }); } catch { /* ignore */ } }
+  return { keys: new Set(list.map(x => x.key)), tags, list };
+}
 async function snipeRecords(req) {
   const sc = scoped(req);
-  const assets = (await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params)).filter(SnipeExport.assetInSnipe);
-  const servers = (await all(`SELECT * FROM servers WHERE deleted_at IS NULL${sc.clause} ORDER BY country, category, id`, sc.params)).filter(SnipeExport.serverInSnipe);
-  return { assets, servers };
+  const ex = await snipeExcluded();
+  const assets = (await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params))
+    .filter(a => SnipeExport.assetInSnipe(a) && !ex.keys.has(`asset:${a.id}`));
+  const servers = (await all(`SELECT * FROM servers WHERE deleted_at IS NULL${sc.clause} ORDER BY country, category, id`, sc.params))
+    .filter(v => SnipeExport.serverInSnipe(v) && !ex.keys.has(`server:${v.id}`));
+  return { assets, servers, excluded: ex };
 }
 async function snipeData(req) {
-  const { assets, servers } = await snipeRecords(req);
+  const { assets, servers, excluded } = await snipeRecords(req);
   const people = await all("SELECT display_name, email, employee_id, ad_sam, ad_email FROM personnel WHERE COALESCE(employee_id, '') <> ''");
-  return SnipeExport.build(assets, people, servers);
+  const data = SnipeExport.build(assets, people, servers);
+  data.excluded = excluded;
+  return data;
 }
+// Old draft rows of a record taken out of the list must not come back as "Old only".
+const keepOld = (rows, excluded) => (excluded && excluded.tags.size ? rows.filter(o => !excluded.tags.has(SnipeExport.normTag(o[0]))) : rows);
 async function snipeitExport(req, res, kind) {
   let data = await snipeData(req);
   if (req.method === 'POST') {   // with the old draft: one row per asset, column A says where it comes from
@@ -346,7 +360,7 @@ async function snipeitExport(req, res, kind) {
         by: req.user.full_name || req.user.username, rows: old }));
       await audit(req.user, 'IMPORT', null, `Snipe-IT old draft kept for the upload file (${old.length} rows)`);
     }
-    data = SnipeExport.merge(data, scopeOld(req, old));
+    data = SnipeExport.merge(data, keepOld(scopeOld(req, old), data.excluded));
   }
   const stamp = new Date().toISOString().slice(0, 10);
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -388,7 +402,8 @@ router.delete('/snipeit-upload/draft', snipeAdmin, wrap(async (req, res) => {
 async function currentUpload(req) {
   let data = await snipeData(req);
   const d = await keptDraft();
-  if (d && Array.isArray(d.rows) && d.rows.length) data = SnipeExport.merge(data, scopeOld(req, d.rows));
+  const excluded = data.excluded;
+  if (d && Array.isArray(d.rows) && d.rows.length) { data = SnipeExport.merge(data, keepOld(scopeOld(req, d.rows), excluded)); data.excluded = excluded; }
   return { up: SnipeExport.uploadRows(data), draft: d, data };
 }
 async function snipeitUpload(req, res, kind) {
@@ -483,6 +498,16 @@ router.post('/snipeit-check/confirm', snipeAdmin, wrap(async (req, res) => {
 router.get('/snipeit-list', snipeAdmin, wrap(async (req, res) => {
   const { up, draft, data } = await currentUpload(req);
   const r = await SnipeSync.compare(up, scopeList(req));
+  const ids = (k) => data.flat.filter(x => x._kind === k).map(x => x._id);
+  const byIds = async (table, list) => {
+    const m = new Map();
+    for (let i = 0; i < list.length; i += 500) {
+      const part = list.slice(i, i + 500);
+      if (part.length) (await all(`SELECT * FROM ${table} WHERE id IN (${part.map(() => '?').join(',')})`, part)).forEach(x => m.set(x.id, x));
+    }
+    return m;
+  };
+  const assetById = await byIds('assets', ids('asset')), serverById = await byIds('servers', ids('server'));
   const byTag = new Map(r.changes.filter(c => c.kind !== 'gone').map(c => [String(c.tag).replace(/\s+/g, '').toUpperCase(), c]));
   const left = new Map(up.left.map(l => [l.row, l.reason]));
   const str = (v) => (v == null ? '' : String(v));
@@ -496,13 +521,57 @@ router.get('/snipeit-list', snipeAdmin, wrap(async (req, res) => {
       state = !c ? 'same' : c.kind === 'new' ? 'new' : 'changed';
       if (c && c.kind === 'changed') fields = c.fields;
     }
-    return { kind: row._kind || 'old', id: row._id || null, src: row._src || 'ours', codes: row._codes || '', note: row._note || '',
-      vals, state, reason: left.get(row) || '', fields };
+    const kind = row._kind || 'old', rec = kind === 'asset' ? assetById.get(row._id) : kind === 'server' ? serverById.get(row._id) : null;
+    return { key: kind === 'old' ? `old:${SnipeExport.normTag(vals[0])}` : `${kind}:${row._id}`, kind, id: row._id || null,
+      src: row._src || 'ours', codes: row._codes || '', note: row._note || '', vals, state, reason: left.get(row) || '', fields,
+      rec: rec ? pick(rec, kind === 'asset' ? ASSET_COLS : SERVER_COLS) : null };
   });
+  const ex = data.excluded || { list: [] }, list = scopeList(req);
+  const removed = ex.list.filter(x => !list || !x.country || list.some(c => String(c).toLowerCase() === String(x.country).toLowerCase()));
   res.setHeader('Cache-Control', 'no-store');
   res.json({ headers: SnipeExport.HEADERS, rows, lastExport: r.lastExport,
     gone: r.changes.filter(c => c.kind === 'gone').map(c => ({ tag: c.tag, model: c.model, user: c.user, country: c.country })),
-    draft: draft && draft.rows ? { name: draft.name, at: draft.at, by: draft.by, rows: draft.rows.length } : null });
+    draft: draft && draft.rows ? { name: draft.name, at: draft.at, by: draft.by, rows: draft.rows.length } : null,
+    removed: removed.map(x => ({ key: x.key, label: x.label, country: x.country, at: x.at, by: x.by_user })) });
+}));
+const ASSET_COLS = ['id', 'created_at', 'updated_at', 'asset_code', 'asset_s4', 'asset_type', 'brand_model', 'computer_no', 'country', 'location',
+  'department', 'cost_center', 'cost_center_desc', 'user_name', 'ad_name', 'serial_no', 'purchase_date', 'status', 'fields_locked', 'user_locked'];
+const SERVER_COLS = ['id', 'created_at', 'updated_at', 'asset_code', 'hostname', 'category', 'brand_model', 'ip_address', 'role', 'country', 'location',
+  'serial_no', 'purchase_date', 'status'];
+const pick = (o, cols) => Object.fromEntries(cols.map(c => [c, o[c] == null ? '' : o[c]]));
+
+// 🗑 on the Snipe-IT list: take records out of Snipe-IT only — the asset / server stays in the app, untouched.
+//   POST /api/reports/snipeit-list/remove  { items: [{ key, tag, label, country }] }   key = asset:<id> | server:<id> | old:<tag>
+//   POST /api/reports/snipeit-list/restore { keys: [] }                               back on the list
+router.post('/snipeit-list/remove', snipeAdmin, wrap(async (req, res) => {
+  const items = (Array.isArray(req.body && req.body.items) ? req.body.items : []).slice(0, 3000)
+    .filter(x => x && /^(asset|server):\d+$|^old:\S+$/.test(String(x.key || '')));
+  if (!items.length) return res.status(400).json({ error: 'Nothing selected' });
+  const by = req.user.full_name || req.user.username, at = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const stmts = [];
+  for (const x of items) {
+    const [kind, id] = String(x.key).split(':');
+    const tags = [x.tag];
+    if (kind === 'asset' || kind === 'server') {
+      const rec = await get(`SELECT * FROM ${kind === 'asset' ? 'assets' : 'servers'} WHERE id = ?`, [Number(id)]);
+      if (!rec) continue;
+      tags.push(rec.asset_code, rec.asset_s4);
+    } else tags.push(id);
+    stmts.push({ sql: `INSERT INTO snipeit_excluded (key, tags, label, country, at, by_user) VALUES (?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(key) DO UPDATE SET tags = excluded.tags, label = excluded.label, country = excluded.country, at = excluded.at, by_user = excluded.by_user`,
+      args: [String(x.key), JSON.stringify([...new Set(tags.map(t => String(t || '').trim()).filter(Boolean))]), String(x.label || '').slice(0, 200),
+        String(x.country || '').replace(/^hayat\s+/i, '').slice(0, 60), at, by] });
+  }
+  if (stmts.length) await batch(stmts);
+  await audit(req.user, 'UPDATE', null, `Removed from the Snipe-IT list (not from the app): ${items.map(x => x.label || x.key).slice(0, 20).join(', ')}${items.length > 20 ? ` … (${items.length})` : ''}`);
+  res.json({ ok: true, removed: stmts.length });
+}));
+router.post('/snipeit-list/restore', snipeAdmin, wrap(async (req, res) => {
+  const keys = (Array.isArray(req.body && req.body.keys) ? req.body.keys : []).map(String).slice(0, 3000);
+  if (!keys.length) return res.status(400).json({ error: 'Nothing selected' });
+  await batch(keys.map(k => ({ sql: 'DELETE FROM snipeit_excluded WHERE key = ?', args: [k] })));
+  await audit(req.user, 'UPDATE', null, `Put back on the Snipe-IT list: ${keys.slice(0, 20).join(', ')}${keys.length > 20 ? ` … (${keys.length})` : ''}`);
+  res.json({ ok: true, restored: keys.length });
 }));
 router.get('/snipeit-export.csv', snipeAdmin, wrap((req, res) => snipeitExport(req, res, 'csv')));
 router.post('/snipeit-export.xlsx', snipeAdmin, wrap((req, res) => snipeitExport(req, res, 'xlsx')));

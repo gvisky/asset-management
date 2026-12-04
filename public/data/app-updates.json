@@ -1,6 +1,15 @@
 [
   {
     "date": "2026-12-04",
+    "title": "Snipe-IT list: same tools as the asset list",
+    "items": [
+      "Assets → Snipe-IT list now looks and works like the List tab: search, Country, Location, Status and Category filters (with counts), Reset, the same columns (last updated, asset number, brand / model, computer no or hostname, country / site, department, user · AD name, serial, status) and 👁 view, ✎ edit, 🗑 on each row.",
+      "✎ Edit opens the normal asset edit form (servers open their own page): the change is saved to the app record — same locks, History Usage and audit — and the row then shows ✏️ Changed until Snipe-IT is updated.",
+      "🗑 on the Snipe-IT list only takes the record out of Snipe-IT: the asset or server stays in the app, nothing is deleted. Tick several rows to remove them at once. 🗑 Removed from list shows them, with ↩ Put back. A removed record that Snipe-IT already has shows in 🔄 Check with Snipe-IT as ➖, so you can archive it there."
+    ]
+  },
+  {
+    "date": "2026-12-04",
     "title": "Assets → Snipe-IT list",
     "items": [
       "Assets has a new tab next to By user and List: 📋 Snipe-IT list (IT admins only) — every record that goes into Snipe-IT, kept apart from the app's own lists so the two systems are easy to manage.",
