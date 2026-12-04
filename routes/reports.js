@@ -6,7 +6,7 @@ const { buildPdfReport } = require('../lib/report-pdf');
 const D = require('../lib/report-dashboards');
 const { buildHtmlReport } = require('../lib/report-html');
 const { extraReports, ReportForbidden } = require('../lib/report-extra');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, isITAdmin } = require('../middleware/auth');
 const { ASSET_COLUMNS } = require('../lib/asset-columns');
 const { PERSONNEL_COLUMNS } = require('../lib/personnel-columns');
 const { PARTS, PART_WORD, CONDITION_LABEL, MODEL_PARTS, SHARED_PARTS, parseParts, conditionOf, computeSpares } = require('../lib/parts');
@@ -318,11 +318,22 @@ function reportMeta(req) {
 // xlsx: "Snipe-IT draft" (category heading rows, like the draft file) + "Import (flat)" + "Check" (what to fix first).
 // csv: the flat rows only, for Snipe-IT → Admin → Import. POST .xlsx { xlsx_base64 } = merged with the old draft
 // (column A "Source": Old + our system / Old only / Our system). Country scope as every other report. See lib/snipeit-export.js.
-async function snipeitExport(req, res, kind) {
+// Snipe-IT list, reports, check and upload: IT admins only.
+const snipeAdmin = (req, res, next) => (isITAdmin(req.user) ? next() : res.status(403).json({ error: 'IT admin only' }));
+// The records that belong in Snipe-IT (lib/snipeit-export.js assetInSnipe / serverInSnipe), built into the 18 columns.
+async function snipeRecords(req) {
   const sc = scoped(req);
-  const raw = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params);
+  const assets = (await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params)).filter(SnipeExport.assetInSnipe);
+  const servers = (await all(`SELECT * FROM servers WHERE deleted_at IS NULL${sc.clause} ORDER BY country, category, id`, sc.params)).filter(SnipeExport.serverInSnipe);
+  return { assets, servers };
+}
+async function snipeData(req) {
+  const { assets, servers } = await snipeRecords(req);
   const people = await all("SELECT display_name, email, employee_id, ad_sam, ad_email FROM personnel WHERE COALESCE(employee_id, '') <> ''");
-  let data = SnipeExport.build(raw, people);
+  return SnipeExport.build(assets, people, servers);
+}
+async function snipeitExport(req, res, kind) {
+  let data = await snipeData(req);
   if (req.method === 'POST') {   // with the old draft: one row per asset, column A says where it comes from
     const b64 = req.body && req.body.xlsx_base64;
     if (!b64) return res.status(400).json({ error: 'No file' });
@@ -349,7 +360,7 @@ async function snipeitExport(req, res, kind) {
   res.setHeader('Content-Disposition', `attachment; filename="snipeit-${data.merged ? 'old-and-ours' : 'draft'}-${stamp}.xlsx"`);
   res.send(Buffer.from(buf));
 }
-router.get('/snipeit-export.xlsx', wrap((req, res) => snipeitExport(req, res, 'xlsx')));
+router.get('/snipeit-export.xlsx', snipeAdmin, wrap((req, res) => snipeitExport(req, res, 'xlsx')));
 
 // ── Snipe-IT upload file: our assets + the kept old draft, merged, in the 18 columns only (one row per asset) ──
 //   GET /api/reports/snipeit-upload.csv | .xlsx   (xlsx: upload sheet + "Not in upload" + "How to upload")
@@ -363,11 +374,11 @@ function scopeOld(req, rows) {
   if (!list) return rows;
   return rows.filter(r => list.some(c => String(r[15] || '').toLowerCase().includes(String(c).toLowerCase())));
 }
-router.get('/snipeit-upload/info', wrap(async (req, res) => {
+router.get('/snipeit-upload/info', snipeAdmin, wrap(async (req, res) => {
   const d = await keptDraft();
   res.json({ draft: d ? { name: d.name, at: d.at, by: d.by, rows: (d.rows || []).length } : null, canClear: isTeam(req, 'IT') });
 }));
-router.delete('/snipeit-upload/draft', wrap(async (req, res) => {
+router.delete('/snipeit-upload/draft', snipeAdmin, wrap(async (req, res) => {
   if (!isTeam(req, 'IT')) return res.status(403).json({ error: 'IT team only' });
   await setMeta(DRAFT_KEY, '');
   await audit(req.user, 'DELETE', null, 'Snipe-IT old draft removed from the upload file');
@@ -375,13 +386,10 @@ router.delete('/snipeit-upload/draft', wrap(async (req, res) => {
 }));
 // The rows of the upload file for this user (country scope): our assets + the kept old draft, merged.
 async function currentUpload(req) {
-  const sc = scoped(req);
-  const raw = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause} ORDER BY country, cost_center, id`, sc.params);
-  const people = await all("SELECT display_name, email, employee_id, ad_sam, ad_email FROM personnel WHERE COALESCE(employee_id, '') <> ''");
-  let data = SnipeExport.build(raw, people);
+  let data = await snipeData(req);
   const d = await keptDraft();
   if (d && Array.isArray(d.rows) && d.rows.length) data = SnipeExport.merge(data, scopeOld(req, d.rows));
-  return { up: SnipeExport.uploadRows(data), draft: d };
+  return { up: SnipeExport.uploadRows(data), draft: d, data };
 }
 async function snipeitUpload(req, res, kind) {
   const { up, draft: d } = await currentUpload(req);
@@ -402,72 +410,102 @@ async function snipeitUpload(req, res, kind) {
   res.setHeader('Content-Disposition', `attachment; filename="snipeit-upload-${stamp}.xlsx"`);
   res.send(Buffer.from(buf));
 }
-router.get('/snipeit-upload.csv', wrap((req, res) => snipeitUpload(req, res, 'csv')));
-router.get('/snipeit-upload.xlsx', wrap((req, res) => snipeitUpload(req, res, 'xlsx')));
+router.get('/snipeit-upload.csv', snipeAdmin, wrap((req, res) => snipeitUpload(req, res, 'csv')));
+router.get('/snipeit-upload.xlsx', snipeAdmin, wrap((req, res) => snipeitUpload(req, res, 'xlsx')));
 
 // ── Update the app from an edited Snipe-IT upload file (IT team, admin / editor) — lib/snipeit-apply.js ──
 //   POST /api/reports/snipeit-apply/preview { xlsx_base64 } → { sheet, items[] } (nothing saved)
 //   POST /api/reports/snipeit-apply/apply   { items: [{ asset_id, fields: { field: value } }] } → saved one by one
 //        through PUT /api/assets/:id as this user (same locks, history and audit as an edit by hand)
-const canEditAssets = (req, res, next) => (isTeam(req, 'IT') && ['admin', 'editor'].includes(req.user.role)
-  ? next() : res.status(403).json({ error: 'IT team (admin or editor) only' }));
-router.post('/snipeit-apply/preview', canEditAssets, wrap(async (req, res) => {
+router.post('/snipeit-apply/preview', snipeAdmin, wrap(async (req, res) => {
   const b64 = req.body && req.body.xlsx_base64;
   if (!b64) return res.status(400).json({ error: 'No file' });
   let file;
   try { file = SnipeApply.readFile(Buffer.from(b64, 'base64')); } catch { return res.status(400).json({ error: 'Could not read the Excel file' }); }
   if (!file || !file.rows.length) return res.status(400).json({ error: 'No rows found — use the Excel of "Snipe-IT upload file" (sheet "Upload (check)")' });
-  const sc = scoped(req);
-  const assets = await all(`SELECT * FROM assets WHERE deleted_at IS NULL${sc.clause}`, sc.params);
+  const { assets, servers } = await snipeRecords(req);
   const { up } = await currentUpload(req);
-  const exportById = new Map(up.full.filter(r => r._id).map(r => [r._id, r]));
-  const items = SnipeApply.preview(file, assets, exportById);
+  const exportByKey = new Map(up.full.filter(r => r._id).map(r => [`${r._kind}:${r._id}`, r]));
+  const items = SnipeApply.preview(file, assets, servers, exportByKey);
   res.json({ sheet: file.sheet, rows: file.rows.length, columns: file.columns, items });
 }));
-const APPLY_FIELDS = ['asset_code', 'asset_description', 'brand_model', 'asset_type', 'ad_name', 'user_name', 'serial_no', 'status',
-  'cost_center', 'cost_center_desc', 'cost', 'purchase_date', 'country', 'vendor', 'location'];
-router.post('/snipeit-apply/apply', canEditAssets, wrap(async (req, res) => {
+const APPLY_FIELDS = {
+  asset: ['asset_code', 'asset_description', 'brand_model', 'asset_type', 'ad_name', 'user_name', 'serial_no', 'status',
+    'cost_center', 'cost_center_desc', 'cost', 'purchase_date', 'country', 'vendor', 'location'],
+  server: ['asset_code', 'hostname', 'brand_model', 'producer', 'category', 'serial_no', 'status', 'cost', 'purchase_date', 'country', 'vendor', 'location'],
+};
+router.post('/snipeit-apply/apply', snipeAdmin, wrap(async (req, res) => {
   const items = (Array.isArray(req.body && req.body.items) ? req.body.items : []).slice(0, 3000);
   if (!items.length) return res.status(400).json({ error: 'Nothing selected' });
   const port = req.socket && req.socket.localPort ? req.socket.localPort : (process.env.PORT || 3000);
   const results = [];
   for (const it of items) {
-    const id = Number(it.asset_id);
-    const a = id ? await get('SELECT * FROM assets WHERE id = ? AND deleted_at IS NULL', [id]) : null;
-    if (!a) { results.push({ asset_id: id, ok: false, error: 'Asset not found' }); continue; }
-    const body = { ...a };
-    for (const [k, v] of Object.entries(it.fields || {})) if (APPLY_FIELDS.includes(k)) body[k] = String(v == null ? '' : v);
+    const kind = it.kind === 'server' ? 'server' : 'asset', id = Number(it.id), key = `${kind}:${id}`;
+    const table = kind === 'server' ? 'servers' : 'assets';
+    const rec = id ? await get(`SELECT * FROM ${table} WHERE id = ? AND deleted_at IS NULL`, [id]) : null;
+    if (!rec) { results.push({ key, ok: false, error: 'Record not found' }); continue; }
+    // Assets: the asset edit expects the whole record; servers: only the changed fields.
+    const body = kind === 'asset' ? { ...rec } : {};
+    for (const [k, v] of Object.entries(it.fields || {})) if (APPLY_FIELDS[kind].includes(k)) body[k] = String(v == null ? '' : v);
     try {
-      const r = await fetch(`http://127.0.0.1:${port}/api/assets/${id}`, { method: 'PUT',
+      const r = await fetch(`http://127.0.0.1:${port}/api/${table}/${id}`, { method: 'PUT',
         headers: { 'Content-Type': 'application/json', cookie: req.headers.cookie || '' }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
-      results.push(r.ok ? { asset_id: id, ok: true } : { asset_id: id, ok: false, error: j.error || `Error ${r.status}` });
-    } catch (e) { results.push({ asset_id: id, ok: false, error: e.message }); }
+      results.push(r.ok ? { key, ok: true } : { key, ok: false, error: j.error || `Error ${r.status}` });
+    } catch (e) { results.push({ key, ok: false, error: e.message }); }
   }
   const ok = results.filter(r => r.ok).length;
-  await audit(req.user, 'IMPORT', null, `Assets updated from an edited Snipe-IT upload file: ${ok} saved, ${results.length - ok} not saved`);
+  await audit(req.user, 'IMPORT', null, `Assets / servers updated from an edited Snipe-IT upload file: ${ok} saved, ${results.length - ok} not saved`);
   res.json({ saved: ok, failed: results.length - ok, results });
 }));
 
 // ── Check with Snipe-IT (IT team): the app now vs the last exported upload file (lib/snipeit-sync.js) ──
 //   GET  /api/reports/snipeit-check            → { lastExport, counts, changes[] }
 //   POST /api/reports/snipeit-check/confirm { tags: [] }  "Snipe-IT updated" → those rows stop showing
-const itOnly = (req, res, next) => (isTeam(req, 'IT') ? next() : res.status(403).json({ error: 'IT team only' }));
-router.get('/snipeit-check', itOnly, wrap(async (req, res) => {
+router.get('/snipeit-check', snipeAdmin, wrap(async (req, res) => {
   const { up } = await currentUpload(req);
   const r = await SnipeSync.compare(up, scopeList(req));
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ...r, untagged: up.left.length });
 }));
-router.post('/snipeit-check/confirm', itOnly, wrap(async (req, res) => {
+router.post('/snipeit-check/confirm', snipeAdmin, wrap(async (req, res) => {
   const tags = Array.isArray(req.body && req.body.tags) ? req.body.tags.slice(0, 5000) : [];
   if (!tags.length) return res.status(400).json({ error: 'Nothing selected' });
   const { up } = await currentUpload(req);
   const n = await SnipeSync.confirm(req.user, tags, up, scopeList(req));
   res.json({ ok: true, confirmed: n });
 }));
-router.get('/snipeit-export.csv', wrap((req, res) => snipeitExport(req, res, 'csv')));
-router.post('/snipeit-export.xlsx', wrap((req, res) => snipeitExport(req, res, 'xlsx')));
+// ── GET /api/reports/snipeit-list — the Snipe-IT list (Assets → "Snipe-IT list", IT admins) ──
+// Every row of the Snipe-IT upload file (Vietnam assets with an asset code, all Thailand / Malaysia assets, IT servers
+// & network devices — not OT — plus the kept old draft), with where it stands against Snipe-IT:
+//   same (as the last export / confirmation) · changed · new (not in Snipe-IT yet) · nonum (not in the upload: no
+//   asset number or a duplicate one) · noexport (no export recorded yet). gone = in Snipe-IT, no longer in the app.
+router.get('/snipeit-list', snipeAdmin, wrap(async (req, res) => {
+  const { up, draft, data } = await currentUpload(req);
+  const r = await SnipeSync.compare(up, scopeList(req));
+  const byTag = new Map(r.changes.filter(c => c.kind !== 'gone').map(c => [String(c.tag).replace(/\s+/g, '').toUpperCase(), c]));
+  const left = new Map(up.left.map(l => [l.row, l.reason]));
+  const str = (v) => (v == null ? '' : String(v));
+  const rows = data.flat.map(row => {
+    const vals = row.slice(0, SnipeExport.HEADERS.length).map(str);
+    let state, fields = [];
+    if (left.has(row)) state = 'nonum';
+    else if (!r.lastExport) state = 'noexport';
+    else {
+      const c = byTag.get(vals[0].replace(/\s+/g, '').toUpperCase());
+      state = !c ? 'same' : c.kind === 'new' ? 'new' : 'changed';
+      if (c && c.kind === 'changed') fields = c.fields;
+    }
+    return { kind: row._kind || 'old', id: row._id || null, src: row._src || 'ours', codes: row._codes || '', note: row._note || '',
+      vals, state, reason: left.get(row) || '', fields };
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ headers: SnipeExport.HEADERS, rows, lastExport: r.lastExport,
+    gone: r.changes.filter(c => c.kind === 'gone').map(c => ({ tag: c.tag, model: c.model, user: c.user, country: c.country })),
+    draft: draft && draft.rows ? { name: draft.name, at: draft.at, by: draft.by, rows: draft.rows.length } : null });
+}));
+router.get('/snipeit-export.csv', snipeAdmin, wrap((req, res) => snipeitExport(req, res, 'csv')));
+router.post('/snipeit-export.xlsx', snipeAdmin, wrap((req, res) => snipeitExport(req, res, 'xlsx')));
 
 router.get('/:name', wrap(async (req, res) => {
   const raw = String(req.params.name);

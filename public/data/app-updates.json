@@ -1,5 +1,15 @@
 [
   {
+    "date": "2026-12-04",
+    "title": "Assets → Snipe-IT list",
+    "items": [
+      "Assets has a new tab next to By user and List: 📋 Snipe-IT list (IT admins only) — every record that goes into Snipe-IT, kept apart from the app's own lists so the two systems are easy to manage.",
+      "What is in it: Vietnam assets with an asset code, all Thailand and Malaysia assets, IT servers & network devices (switches, access points, firewalls … — not OT), and the rows of the kept old draft.",
+      "Each row shows where it stands: ✅ same as Snipe-IT, ✏️ changed (Snipe-IT value → app value), ➕ not in Snipe-IT yet, ⛔ not in the upload (no asset number). Filter by type, state, country, category or search; open goes to the asset or server.",
+      "The Snipe-IT reports use this list: the upload file (CSV / Excel), 🔄 Check with Snipe-IT and ⬆️ Update app from file (now for servers too) — all IT admins only."
+    ]
+  },
+  {
     "date": "2026-12-03",
     "title": "Check with Snipe-IT",
     "items": [

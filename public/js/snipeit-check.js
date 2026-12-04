@@ -1,4 +1,4 @@
-/* Check with Snipe-IT (IT team) — the app now vs what Snipe-IT has (the last exported upload file + confirmations).
+/* Check with Snipe-IT (IT admins) — the app now vs what Snipe-IT has (the last exported upload file + confirmations).
    GET /api/reports/snipeit-check → changes: new / changed (column by column) / gone. Tick rows → POST …/confirm
    ("Snipe-IT updated") → they no longer show. See lib/snipeit-sync.js. */
 (function () {
@@ -88,7 +88,7 @@
     $('sc-all').addEventListener('change', () => { visible().forEach(x => ($('sc-all').checked ? picked.add(x.tag) : picked.delete(x.tag))); render(); });
     const t = setInterval(() => {
       if (!window.CURRENT_USER) return; clearInterval(t);
-      if (window.CURRENT_USER.team !== 'IT') { $('sc-list').innerHTML = '<p class="text-muted">This check is for the IT team.</p>'; $('sc-last').textContent = ''; return; }
+      if (window.CURRENT_USER.team !== 'IT' || window.CURRENT_USER.role !== 'admin') { $('sc-list').innerHTML = '<p class="text-muted">This check is for IT admins only.</p>'; $('sc-last').textContent = ''; return; }
       load();
     }, 100);
   });

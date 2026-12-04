@@ -1,4 +1,4 @@
-/* Update assets from an edited Snipe-IT upload file (IT team, admin / editor).
+/* Update assets / servers from an edited Snipe-IT upload file (IT admins).
    Choose the Excel → POST /api/reports/snipeit-apply/preview (nothing saved) → per asset: app value → file value →
    tick → POST …/apply (each asset saved through the normal asset edit). See lib/snipeit-apply.js. */
 (function () {
@@ -20,7 +20,7 @@
       try {
         const r = await apiPost('/api/reports/snipeit-apply/preview', { xlsx_base64: await fileToBase64(f) });
         items = r.items; picked.clear(); result.clear();
-        items.forEach(x => { if (x.changes && x.changes.length && !x.problems.length) picked.add(x.asset_id); });
+        items.forEach(x => { if (x.changes && x.changes.length && !x.problems.length) picked.add(x.key); });
         $('su-file').innerHTML = `📄 <b>${esc(f.name)}</b> · sheet “${esc(r.sheet)}” · ${r.rows} rows`;
         render();
       } catch (e) { $('su-file').textContent = '⚠️ ' + (errText(e) || 'Could not read the file'); }
@@ -45,16 +45,16 @@
         + chip('info', 'ℹ️ Not kept in the app', c.info) + chip('all', 'All', items.length);
     $('su-chips').querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => { show = b.dataset.show; render(); }));
     $('su-bar').hidden = !items.length;
-    $('su-sub').textContent = items.length ? `${c.change} asset(s) to save` : '';
+    $('su-sub').textContent = items.length ? `${c.change} record(s) to save` : '';
     const rows = visible();
     $('su-list').innerHTML = !items.length ? '' : !rows.length ? '<p class="text-muted">Nothing in this filter.</p>'
       : `<div class="table-wrap"><table class="sc-table"><thead><tr><th style="width:28px"></th><th>Line</th><th>Asset</th><th>Model</th><th>What will change in the app</th></tr></thead><tbody>
       ${rows.map(x => {
-        const res = result.get(x.asset_id), can = kindOf(x) === 'change' && !(res && res.ok);
-        return `<tr class="${picked.has(x.asset_id) && can ? 'sc-picked' : ''}">
-          <td>${can ? `<input type="checkbox" data-id="${x.asset_id}" ${picked.has(x.asset_id) ? 'checked' : ''}>` : ''}</td>
+        const res = result.get(x.key), can = kindOf(x) === 'change' && !(res && res.ok);
+        return `<tr class="${picked.has(x.key) && can ? 'sc-picked' : ''}">
+          <td>${can ? `<input type="checkbox" data-key="${esc(x.key)}" ${picked.has(x.key) ? 'checked' : ''}>` : ''}</td>
           <td class="text-muted">${x.line}</td>
-          <td><b>${esc(x.tag)}</b>${x.asset_id ? ` <a class="text-sm" href="/inventory.html?view=${x.asset_id}" target="_blank" rel="noopener">open</a>` : ''}</td>
+          <td><b>${esc(x.tag)}</b>${x.kind === 'server' ? ' <span class="sl-kind sl-srv">Server / network</span>' : ''}${x.id ? ` <a class="text-sm" href="/${x.kind === 'server' ? 'server-inventory' : 'inventory'}.html?view=${x.id}" target="_blank" rel="noopener">open</a>` : ''}</td>
           <td>${esc(x.model)}</td>
           <td>${x.skip ? `<span class="text-muted">${esc(x.skip)}</span>` : ''}
             ${(x.changes || []).map(f => `<div class="sc-f"><b>${esc(f.col)}</b>: <span class="sc-old">${esc(f.app) || '<i>empty</i>'}</span> → <span class="sc-new">${esc(f.file) || '<i>empty</i>'}</span></div>`).join('')}
@@ -63,28 +63,28 @@
             ${res ? (res.ok ? '<div class="sc-f" style="color:#166534">✅ Saved</div>' : `<div class="sc-f" style="color:#991b1b">❌ Not saved: ${esc(res.error)}</div>`) : ''}</td>
         </tr>`;
       }).join('')}</tbody></table></div>`;
-    $('su-list').querySelectorAll('input[data-id]').forEach(cb => cb.addEventListener('change', () => {
-      const id = Number(cb.dataset.id); cb.checked ? picked.add(id) : picked.delete(id); cb.closest('tr').classList.toggle('sc-picked', cb.checked); updateBtn();
+    $('su-list').querySelectorAll('input[data-key]').forEach(cb => cb.addEventListener('change', () => {
+      const id = cb.dataset.key; cb.checked ? picked.add(id) : picked.delete(id); cb.closest('tr').classList.toggle('sc-picked', cb.checked); updateBtn();
     }));
     updateBtn();
   }
 
-  const savable = () => [...picked].filter(id => { const x = items.find(i => i.asset_id === id); const r = result.get(id); return x && kindOf(x) === 'change' && !(r && r.ok); });
+  const savable = () => [...picked].filter(id => { const x = items.find(i => i.key === id); const r = result.get(id); return x && kindOf(x) === 'change' && !(r && r.ok); });
   function updateBtn() {
     const n = savable().length;
     $('su-save').disabled = !n; $('su-save').textContent = `💾 Save to the app (${n})`;
     const vis = visible().filter(x => kindOf(x) === 'change');
-    $('su-all').checked = vis.length > 0 && vis.every(x => picked.has(x.asset_id));
+    $('su-all').checked = vis.length > 0 && vis.every(x => picked.has(x.key));
   }
 
   async function save() {
     const ids = savable(); if (!ids.length) return;
     const btn = $('su-save'); btn.disabled = true; btn.textContent = `⏳ Saving ${ids.length}…`;
     try {
-      const body = { items: ids.map(id => { const x = items.find(i => i.asset_id === id); return { asset_id: id, fields: Object.fromEntries(x.changes.map(f => [f.field, f.file])) }; }) };
+      const body = { items: ids.map(id => { const x = items.find(i => i.key === id); return { kind: x.kind, id: x.id, fields: Object.fromEntries(x.changes.map(f => [f.field, f.file])) }; }) };
       const r = await apiPost('/api/reports/snipeit-apply/apply', body);
-      r.results.forEach(x => result.set(x.asset_id, x));
-      showToast(`${r.saved} asset(s) saved${r.failed ? ` · ${r.failed} not saved — see the list` : ''}`, r.failed ? 'error' : 'success');
+      r.results.forEach(x => result.set(x.key, x));
+      showToast(`${r.saved} record(s) saved${r.failed ? ` · ${r.failed} not saved — see the list` : ''}`, r.failed ? 'error' : 'success');
     } catch (e) { showToast(errText(e) || 'Could not save', 'error'); }
     render();
   }
@@ -93,10 +93,10 @@
     $('su-pick').addEventListener('click', pick);
     $('su-q').addEventListener('input', render);
     $('su-save').addEventListener('click', save);
-    $('su-all').addEventListener('change', () => { visible().filter(x => kindOf(x) === 'change').forEach(x => ($('su-all').checked ? picked.add(x.asset_id) : picked.delete(x.asset_id))); render(); });
+    $('su-all').addEventListener('change', () => { visible().filter(x => kindOf(x) === 'change').forEach(x => ($('su-all').checked ? picked.add(x.key) : picked.delete(x.key))); render(); });
     const t = setInterval(() => {
       const u = window.CURRENT_USER; if (!u) return; clearInterval(t);
-      if (u.team !== 'IT' || !['admin', 'editor'].includes(u.role)) { $('su-pick').disabled = true; $('su-file').textContent = 'For the IT team (admin or editor).'; }
+      if (u.team !== 'IT' || u.role !== 'admin') { $('su-pick').disabled = true; $('su-file').textContent = 'For IT admins only.'; }
     }, 100);
   });
 })();
