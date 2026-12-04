@@ -1,6 +1,16 @@
 [
   {
     "date": "2026-12-04",
+    "title": "SAP mapping: add, link or remove \"Only in SAP\" rows",
+    "items": [
+      "Reports → SAP mapping → 📕 Only in SAP: each row has ➕ Add to app, 🔗 Link and 🗑 Remove.",
+      "➕ Add to app: a short form filled from SAP (type, model and serial guessed from the description) → a new asset with the S4 code, SAP description, cost center and purchase date, saved like ➕ Add Asset.",
+      "🔗 Link: search the app (serial, PC no., model, user, code or #id) and pick the asset — it gets the S4 code and SAP's values; its empty purchase date, cost center and description are filled. An asset that already has another SAP S4 is not changed.",
+      "🗑 Remove: for items that are not IT assets (safe box, cleaning machine …) — only this list changes, SAP and the app are not touched. 🗑 Removed (not IT) lists them with ↩ Put back. All written to the audit log."
+    ]
+  },
+  {
+    "date": "2026-12-04",
     "title": "SAP mapping — accounting file vs IT assets",
     "items": [
       "Reports → SAP mapping (IT admins): upload the SAP fixed-asset file from accounting (Asset S4 (main code), Description SAP, Purchase Date, Currency, Cost Center SAP, Quantity). Matched by Asset S4; a preview first, nothing saved until 💾 Save.",
