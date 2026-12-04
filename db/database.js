@@ -1360,7 +1360,12 @@ async function migrate() {
       updated_at TEXT DEFAULT (datetime('now')), updated_by TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS snipeit_exports (
       id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT (datetime('now')), by_user TEXT DEFAULT '', kind TEXT DEFAULT '',
-      rows INTEGER DEFAULT 0, scope TEXT DEFAULT '');`);
+      rows INTEGER DEFAULT 0, scope TEXT DEFAULT '');
+    -- Records taken out of the Snipe-IT list only (the asset / server itself stays in the app).
+    -- key: asset:<id> | server:<id> | old:<asset number>; tags: JSON list of its asset numbers (old draft rows too).
+    CREATE TABLE IF NOT EXISTS snipeit_excluded (
+      key TEXT PRIMARY KEY, tags TEXT DEFAULT '[]', label TEXT DEFAULT '', country TEXT DEFAULT '',
+      at TEXT DEFAULT (datetime('now')), by_user TEXT DEFAULT '');`);
 
   // HR review links (routes/hr-review.js): one shared link per country; HR ticks who no longer works here.
   await backend.script(`CREATE TABLE IF NOT EXISTS hr_review_links (
