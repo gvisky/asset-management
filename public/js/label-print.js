@@ -1,14 +1,14 @@
 /* QR label drawing, preview and printing — shared by Stocktake and the QR labels page.
    LabelPrint.preview(id, paper)          label preview window with "Print this label"
    LabelPrint.print(ids, paper)           asks the purpose (recorded), then prints only these labels
-   LabelPrint.html(label, paper)          label HTML ('sheet' | 'single' = 63.5 × 38.1 mm, 'tall' = 65 × 140 mm)
+   LabelPrint.html(label, paper)          label HTML ('sheet' | 'single' = 63.5 × 38.1 mm, 'tall' = 65 × 140 mm, 'wide' = 100 × 58 mm)
    LabelPrint.setPaper(paper)             @page size for printing
-   Papers: A4 sheet 3 × 7 · label printer 63.5 × 38.1 mm · tall label 6.5 × 14 cm · big label 15 × 15 cm (tall / big: more info + spare parts). */
+   Papers: A4 sheet 3 × 7 · label printer 63.5 × 38.1 mm · tall label 6.5 × 14 cm · big label 15 × 15 cm · wide label 100 × 58 mm (tall / big / wide: more info + spare parts). */
 
 (function () {
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const real = (v) => (v && String(v).trim() !== '0' ? String(v).trim() : '');   // some records hold "0" for empty
-  const PAPERS = { sheet: 'A4 sheet · 3 × 7 (63.5 × 38.1 mm)', single: 'Label printer · 63.5 × 38.1 mm', tall: 'Tall label · 6.5 × 14 cm', square: 'Big label · 15 × 15 cm' };
+  const PAPERS = { sheet: 'A4 sheet · 3 × 7 (63.5 × 38.1 mm)', single: 'Label printer · 63.5 × 38.1 mm', tall: 'Tall label · 6.5 × 14 cm', square: 'Big label · 15 × 15 cm', wide: 'Wide label · 100 × 58 mm' };
 
   // Small label (63.5 × 38.1 mm): a broken laptop gets a parts strip under the QR — ✓ usable · ✗ broken · ↪ used · ? not checked.
   const SHORT = { 'Screen': 'Scr', 'Mainboard': 'MB', 'RAM': 'RAM', 'Keyboard': 'KB', 'Battery': 'Bat', 'SSD / Storage': 'SSD', 'Charger': 'Chg' };
@@ -62,16 +62,32 @@
       <div class="sq-foot">Scan to open in Hayat IT tools · #${l.id}${l.printed != null ? `<span class="lbl-adm"> · printed ${l.printed}× · scanned ${l.scanned}×</span>` : ''}</div>
     </div>`;
   }
-  const html = (l, paper) => (paper === 'tall' ? tall(l) : paper === 'square' ? square(l) : small(l));
+  // Wide label 100 × 58 mm (landscape): QR on the left, asset info on the right, spare parts strip of a broken laptop below.
+  function wide(l) {
+    const row = (k, v) => (real(v) ? `<div class="wd-r"><span>${k}</span><b>${esc(real(v))}</b></div>` : '');
+    return `<div class="wd${l.parts ? ' wd-wp' : ''}">
+      <div class="wd-top"><span class="wd-co">HAYAT · IT ASSET</span><span class="tl-st tl-st-${esc(String(l.status).toLowerCase())}">${esc(l.status || '')}</span></div>
+      <div class="wd-main"><div class="wd-qr">${l.svg}</div>
+        <div class="wd-t"><div class="wd-code">${esc(l.code || '#' + l.id)}</div>
+          <div class="wd-model">${esc([l.type, l.model].filter(Boolean).join(' · '))}</div>
+          <div class="wd-info">${row('Serial', l.serial)}${row('PC No', l.pc)}${row('Place', [l.country, real(l.site)].filter(Boolean).join(' · '))}
+            ${row('Dept', l.department)}${l.status !== 'Broken' ? row('Holder', l.holder) : ''}${row('Bought', l.purchase)}</div></div></div>
+      ${partsStrip(l)}
+      <div class="wd-foot">Scan to open in Hayat IT tools · #${l.id}${l.printed != null ? `<span class="lbl-adm"> · printed ${l.printed}× · scanned ${l.scanned}×</span>` : ''}</div>
+    </div>`;
+  }
+  const html = (l, paper) => (paper === 'tall' ? tall(l) : paper === 'square' ? square(l) : paper === 'wide' ? wide(l) : small(l));
 
   function setPaper(mode) {
     document.body.classList.toggle('lbl-single', mode === 'single');
     document.body.classList.toggle('lbl-tallmode', mode === 'tall');
     document.body.classList.toggle('lbl-sqmode', mode === 'square');
+    document.body.classList.toggle('lbl-widemode', mode === 'wide');
     let st = document.getElementById('lp-page');
     if (!st) { st = document.createElement('style'); st.id = 'lp-page'; document.head.appendChild(st); }
     st.textContent = mode === 'tall' ? '@media print { @page { size: 65mm 140mm; margin: 0; } }'
       : mode === 'square' ? '@media print { @page { size: 150mm 150mm; margin: 0; } }'
+      : mode === 'wide' ? '@media print { @page { size: 100mm 58mm; margin: 0; } }'
       : mode === 'single' ? '@media print { @page { size: 63.5mm 38.1mm; margin: 0; } }' : '@media print { @page { size: A4; margin: 15mm 7mm; } }';
   }
 
@@ -106,7 +122,7 @@
     try {
       const [l] = await apiGet('/api/stocktake/labels?ids=' + id);
       document.getElementById('lp-pv-t').textContent = `Label — ${l ? (l.code || '#' + l.id) : id}`;
-      document.getElementById('lp-pv-b').innerHTML = l ? `<div class="pv-wrap ${paper === 'tall' ? 'pv-tall' : paper === 'square' ? 'pv-sq' : ''}">${html(l, paper)}</div>` : 'Not found';
+      document.getElementById('lp-pv-b').innerHTML = l ? `<div class="pv-wrap ${paper === 'tall' ? 'pv-tall' : paper === 'square' ? 'pv-sq' : paper === 'wide' ? 'pv-wide' : ''}">${html(l, paper)}</div>` : 'Not found';
     } catch { document.getElementById('lp-pv-b').innerHTML = '<p class="text-muted">Could not load.</p>'; }
   }
 

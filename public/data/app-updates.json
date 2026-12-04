@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-04",
+    "title": "New QR label size: 100 × 58 mm",
+    "items": [
+      "Stocktake and QR labels → Paper: Wide label · 100 × 58 mm. Landscape: big QR on the left; asset number, type · model, status, serial, PC no, place, department, holder and purchase date on the right. A broken laptop also gets the spare parts strip (✓ usable · ✗ broken · ↪ used · ? not checked).",
+      "Prints one label per 100 × 58 mm page — set the label printer's paper to 100 × 58 mm."
+    ]
+  },
+  {
+    "date": "2026-12-04",
     "title": "Snipe-IT list: same tools as the asset list",
     "items": [
       "Assets → Snipe-IT list now looks and works like the List tab: search, Country, Location, Status and Category filters (with counts), Reset, the same columns (last updated, asset number, brand / model, computer no or hostname, country / site, department, user · AD name, serial, status) and 👁 view, ✎ edit, 🗑 on each row.",

@@ -2165,3 +2165,28 @@ html.sb-mini .sb-pin .sb-arr { transform: rotate(180deg); transform-origin: 14px
 .sl-table td { vertical-align: top; }
 .sl-table .sc-k { white-space: normal; }
 .sl-table .lk-idc, .sl-table td:nth-child(9) { white-space: nowrap; }
+
+/* Wide QR label 100 × 58 mm (landscape) — label-print.js wide() */
+.wd { width: 100mm; height: 58mm; box-sizing: border-box; padding: 2.5mm 3.5mm 1.8mm; border: 1px dashed #cbd5e1; background: #fff; color: #000;
+  display: flex; flex-direction: column; overflow: hidden; break-inside: avoid; font-size: 7.8pt; line-height: 1.25; }
+.wd-top { display: flex; justify-content: space-between; align-items: center; border-bottom: .3mm solid #000; padding-bottom: 1mm; }
+.wd-co { font-size: 7pt; font-weight: 800; letter-spacing: .12em; color: #1a56db; }
+.wd-top .tl-st { margin: 0; font-size: 6.5pt; padding: .2mm 2.5mm; }
+.wd-main { display: flex; gap: 3.5mm; align-items: center; flex: 1; min-height: 0; margin-top: 1.2mm; }
+.wd-qr { width: 37mm; height: 37mm; flex: none; }
+.wd.wd-wp .wd-qr { width: 31mm; height: 31mm; }
+.wd-qr svg { width: 100%; height: 100%; display: block; }
+.wd-t { min-width: 0; flex: 1; }
+.wd-code { font-size: 14pt; font-weight: 800; letter-spacing: .02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-model { font-size: 8.5pt; font-weight: 600; margin: .5mm 0 1mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-info { border-top: .2mm solid #000; padding-top: .7mm; }
+.wd-r { display: flex; justify-content: space-between; gap: 2mm; padding: .1mm 0; }
+.wd-r span { color: #444; flex: none; } .wd-r b { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd .lbl-parts { margin-top: 1mm; font-size: 6.8pt; }
+.wd-foot { font-size: 5.8pt; color: #555; text-align: center; padding-top: .8mm; }
+.pv-wrap.pv-wide .wd { border: 1px solid #cbd5e1; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+body.lbl-widemode .lb-sheet { display: flex; flex-wrap: wrap; gap: 4mm; }
+@media print {
+  body.lp-printing.lbl-widemode #lp-sheet, body.lbl-widemode #lb-sheet { display: block; }
+  body.lbl-widemode .wd { border: 0; page-break-after: always; }
+}
