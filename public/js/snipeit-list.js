@@ -57,8 +57,21 @@
         <select class="filter-select" id="sl-loc"></select>
         <select class="filter-select" id="sl-status"></select>
         <select class="filter-select" id="sl-cat"></select>
+        <button type="button" class="btn btn-ghost btn-sm lk-more-b" data-lk-more="#sl-more-row" aria-controls="sl-more-row">⚙ Filters <span class="lk-n" hidden></span></button>
         <button class="btn btn-ghost btn-sm" id="sl-refresh" title="Load again">↻</button>
         <button class="btn btn-ghost btn-sm" id="sl-reset">Reset</button>
+      </div>
+      <div class="lk-bar lk-bar2" id="sl-more-row" hidden>
+        <select class="filter-select" id="sl-model"></select>
+        <select class="filter-select" id="sl-dept"></select>
+        <select class="filter-select" id="sl-cc"></select>
+        <select class="filter-select" id="sl-sort" title="Order of the list" data-lk-ignore="1">
+          <option value="">Sort: as the upload file (by category)</option>
+          <option value="updated">Sort: last updated first</option>
+          <option value="created">Sort: newest added first</option>
+          <option value="id">Sort: # (1 → …)</option>
+          <option value="tag">Sort: Asset Number(SAP)</option>
+        </select>
       </div>
       <div class="table-wrap">
         <table class="inv-table sl-table">
@@ -76,10 +89,11 @@
     $('inv-card').insertAdjacentElement('afterend', c);
     const again = () => { limit = PAGE; render(); };
     $('sl-q').addEventListener('input', again);
-    ['sl-country', 'sl-loc', 'sl-status', 'sl-cat'].forEach(id => $(id).addEventListener('change', again));
+    ['sl-country', 'sl-loc', 'sl-status', 'sl-cat', 'sl-model', 'sl-dept', 'sl-cc', 'sl-sort'].forEach(id => $(id).addEventListener('change', again));
+    if (window.ListKit && ListKit.initMore) ListKit.initMore();
     $('sl-refresh').addEventListener('click', load);
     $('sl-reset').addEventListener('click', () => {
-      $('sl-q').value = ''; ['sl-country', 'sl-loc', 'sl-status', 'sl-cat'].forEach(id => { $(id).value = ''; });
+      $('sl-q').value = ''; ['sl-country', 'sl-loc', 'sl-status', 'sl-cat', 'sl-model', 'sl-dept', 'sl-cc', 'sl-sort'].forEach(id => { $(id).value = ''; });
       type = 'all'; state = 'all'; again();
     });
     // Downloads change "what Snipe-IT has": reload the states shortly after.
@@ -107,15 +121,26 @@
     render();
   }
 
+  const no0 = (v) => { const t = String(v == null ? '' : v).trim(); return t === '0' ? '' : t; };   // "0" = not filled in (old Thailand / Malaysia data)
   // Values for the filters, from the record when there is one (else the Snipe-IT row).
   const F = {
     country: (r) => (r.rec && r.rec.country) || countryOf(r),
     loc: (r) => { const v = String((r.rec && r.rec.location) || r.vals[17] || '').trim(); return v === '0' ? '' : v; },
     status: (r) => (r.rec && r.rec.status) || r.vals[8],
     cat: (r) => r.vals[4] || 'Not set',
+    model: (r) => String((r.rec && r.rec.brand_model) || r.vals[2] || '').trim(),
+    dept: (r) => no0((r.rec && (r.kind === 'server' ? r.rec.role : r.rec.department)) || ''),
+    cc: (r) => no0((r.rec && r.rec.cost_center) || r.vals[9] || ''),
   };
-  const SEL = { country: 'sl-country', loc: 'sl-loc', status: 'sl-status', cat: 'sl-cat' };
-  const FIRST = { country: 'All Countries', loc: 'All Locations', status: 'All Statuses', cat: 'All Categories' };
+  const SEL = { country: 'sl-country', loc: 'sl-loc', status: 'sl-status', cat: 'sl-cat', model: 'sl-model', dept: 'sl-dept', cc: 'sl-cc' };
+  const FIRST = { country: 'All Countries', loc: 'All Locations', status: 'All Statuses', cat: 'All Categories',
+    model: 'All Models', dept: 'All Departments', cc: 'All Cost Centers' };
+  const SORT = {
+    updated: (a, b) => String((b.rec && (b.rec.updated_at || b.rec.created_at)) || '').localeCompare(String((a.rec && (a.rec.updated_at || a.rec.created_at)) || '')),
+    created: (a, b) => String((b.rec && b.rec.created_at) || '').localeCompare(String((a.rec && a.rec.created_at) || '')),
+    id: (a, b) => (a.kind === b.kind ? (a.id || 0) - (b.id || 0) : a.kind.localeCompare(b.kind)),
+    tag: (a, b) => String(a.vals[0] || '~').localeCompare(String(b.vals[0] || '~'), undefined, { numeric: true }),
+  };
 
   function filtered(ignore) {
     const q = $('sl-q').value.trim().toLowerCase();
@@ -186,7 +211,8 @@
     selects(); chips();
     $('sl-all').closest('th').style.visibility = state === 'removed' ? 'hidden' : '';
     if (state === 'removed') return renderRemoved();
-    const rows = filtered();
+    const rows = filtered(), sort = SORT[$('sl-sort').value];
+    if (sort) rows.sort(sort);
     $('sl-info').textContent = `${rows.length} row(s)${rows.length > limit ? ` · showing ${limit}` : ''}`;
     $('sl-tbody').innerHTML = rows.length ? rows.slice(0, limit).map(rowHtml).join('')
       : '<tr><td colspan="12"><div class="empty-state"><p>Nothing in this filter.</p></div></td></tr>';
