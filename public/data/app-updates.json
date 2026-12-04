@@ -1,6 +1,16 @@
 [
   {
     "date": "2026-12-04",
+    "title": "SAP mapping — accounting file vs IT assets",
+    "items": [
+      "Reports → SAP mapping (IT admins): upload the SAP fixed-asset file from accounting (Asset S4 (main code), Description SAP, Purchase Date, Currency, Cost Center SAP, Quantity). Matched by Asset S4; a preview first, nothing saved until 💾 Save.",
+      "Shows what is missing on each side: 📕 only in SAP, 📗 in the app with an S4 code SAP does not have, · app assets with no S4 code, 🔗 suggested links (a serial / PC no. in the SAP description matches an app asset), ✏️ matched but different (quantity, purchase date, cost center). Excel of the mapping, one sheet per group.",
+      "New fields on each asset: SAP Description and SAP Cost Center (+ SAP purchase date, currency, quantity), shown on the asset and in the edit form. Your own Asset Description and Cost Center are not changed. Empty purchase dates can be filled from SAP.",
+      "SAP lines with the same S4 (a PC + screen + RAM, a server package) count as one SAP asset. Records the first accounting import made next to the real asset (same S4, no serial / user) are flagged with a Merge button."
+    ]
+  },
+  {
+    "date": "2026-12-04",
     "title": "New QR label size: 100 × 58 mm",
     "items": [
       "Stocktake and QR labels → Paper: Wide label · 100 × 58 mm. Landscape: big QR on the left; asset number, type · model, status, serial, PC no, place, department, holder and purchase date on the right. A broken laptop also gets the spare parts strip (✓ usable · ✗ broken · ↪ used · ? not checked).",

@@ -433,6 +433,9 @@ async function onView(id) {
       ['Cost Center',   a.cost_center ? `${a.cost_center}${a.cost_center_desc ? ' — ' + a.cost_center_desc : ''}` : ''],
       ['ECC CC',        a.ecc_cc],
       ['Asset Description', a.asset_description],
+      ['SAP Description', a.sap_description],
+      ['SAP Cost Center', a.sap_cost_center],
+      ['SAP (accounting)', a.sap_synced_at ? `bought ${a.sap_purchase_date || '—'} · ${a.sap_currency || ''}${a.sap_quantity > 1 ? ` · quantity ${a.sap_quantity}` : ''} · from the accounting file of ${String(a.sap_synced_at).slice(0, 10)}` : ''],
       ['Asset Type',    a.asset_type],
       ['Brand / Model', a.brand_model],
       ['Country',       a.country],
@@ -591,6 +594,7 @@ async function onEdit(id) {
     const pp = parsePartsJson(a.parts);
     editOrig = { status: a.status, parts: pp, checked: !!(pp.total || PC_PARTS.some(([k]) => pp[k])) };
     setFormData(a);
+    sapBox(a);
     applyHistoryLock();
     applyFieldLock(a);
     editMode = true;
@@ -603,6 +607,16 @@ async function onEdit(id) {
   } catch (err) {
     showToast('Failed to load asset', 'error');
   }
+}
+
+// What SAP says (Assets → SAP mapping, the accounting file) — read only, shown under Asset Description.
+function sapBox(a) {
+  const box = document.getElementById('f-sap-box'); if (!box) return;
+  box.hidden = !(a && a.sap_synced_at);
+  box.innerHTML = box.hidden ? '' : `<div class="sap-box"><b>SAP (accounting file ${esc(String(a.sap_synced_at).slice(0, 10))})</b>
+    <div>Description: <b>${esc(a.sap_description) || '—'}</b></div>
+    <div>Cost Center: <b>${esc(a.sap_cost_center) || '—'}</b>${a.cost_center && a.sap_cost_center && a.cost_center !== a.sap_cost_center ? ' <span class="badge badge-retired">≠ Cost Center above</span>' : ''}
+      · bought <b>${esc(a.sap_purchase_date) || '—'}</b> · ${esc(a.sap_currency)}${a.sap_quantity > 1 ? ` · quantity <b>${a.sap_quantity}</b>` : ''}</div></div>`;
 }
 
 // Serial / Brand-Model / Asset Code are protected: only IT can edit them, and once
@@ -1020,7 +1034,7 @@ document.addEventListener('DOMContentLoaded', () => {
     el.addEventListener('click', (e) => {
       e.preventDefault();
       editMode = false;
-      clearForm();
+      clearForm(); sapBox(null);
       const pb = document.getElementById('modal-print');
       if (pb) pb.style.display = 'none';   // can't print an unsaved asset
       const cb = document.getElementById('modal-custody');

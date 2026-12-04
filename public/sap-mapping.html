@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>SAP mapping — Hayat IT</title>
+  <link rel="stylesheet" href="/css/style.css?v=20261204e">
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-title">🖥️ Hayat Communication Tools</div>
+    <div class="logo-sub">Asset &amp; User Management</div>
+  </div>
+  <nav>
+    <div class="nav-section-label">Menu</div>
+    <a href="/" class="nav-link" id="nav-dashboard">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      Dashboard
+    </a>
+    <a href="/inventory.html" class="nav-link">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2"/></svg>
+      Asset Inventory
+    </a>
+    <a href="/server-inventory.html" class="nav-link" id="nav-servers">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+      Server Inventory
+    </a>
+    <a href="/devices.html" class="nav-link" id="nav-devices">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+      Devices
+    </a>
+    <a href="/maintenance.html" class="nav-link" id="nav-maintenance">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-2.4 2.6-2.6z"/></svg>
+      Maintenance
+    </a>
+    <a href="/licenses.html" class="nav-link" id="nav-licenses">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M9 11l3 3L22 4"/></svg>
+      Licenses
+    </a>
+    <a href="/reports.html" class="nav-link" id="nav-reports">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+      Reports
+    </a>
+  </nav>
+</aside>
+
+<div class="main-wrap">
+  <header class="topbar">
+    <span class="topbar-title">SAP mapping — accounting file vs IT assets</span>
+    <span id="sp-sub" class="text-muted text-sm"></span>
+    <span style="flex:1"></span>
+    <a class="btn btn-ghost btn-sm" href="/inventory.html">💻 Assets</a>
+    <a class="btn btn-ghost btn-sm" href="/reports.html">📊 Reports</a>
+  </header>
+  <main class="content">
+    <div class="card sc-head">
+      <div class="sc-bar" style="margin:0">
+        <button class="btn btn-primary btn-sm" id="sp-pick">⬆️ Upload accounting file</button>
+        <a class="btn btn-sm rep-xlsx" id="sp-xlsx" href="/api/sap/mapping.xlsx" download style="display:none">📊 Excel of the mapping</a>
+        <span id="sp-last" class="text-sm"></span>
+      </div>
+      <div class="text-muted text-sm" style="margin-top:8px">The SAP fixed-asset file from accounting: <b>Asset S4 (main code)</b> · Description SAP · Purchase Date · Currency ·
+        Cost Center SAP · Quantity. Matched by Asset S4. The upload shows a preview first; <b>💾 Save</b> keeps the file as the current SAP list and writes
+        <b>SAP Description</b>, <b>SAP Cost Center</b>, SAP purchase date, currency and quantity on the matched assets — your own Asset Description and
+        Cost Center are not changed.</div>
+      <div class="sc-chips" id="sp-chips"></div>
+    </div>
+    <div class="card sc-head" id="sp-apply" hidden>
+      <div class="text-sm"><b id="sp-file"></b></div>
+      <div class="sp-opts">
+        <label><input type="checkbox" id="sp-fill" checked> Fill <b>empty</b> purchase dates from SAP</label>
+        <label><input type="checkbox" id="sp-usesap"> Replace <b>different</b> purchase dates with SAP's</label>
+        <span class="text-muted text-sm" id="sp-linkn"></span>
+      </div>
+      <div class="sc-bar" style="margin:8px 0 0">
+        <button class="btn btn-primary btn-sm" id="sp-save">💾 Save</button>
+        <button class="btn btn-ghost btn-sm" id="sp-cancel">Cancel</button>
+      </div>
+    </div>
+    <div class="sc-bar">
+      <input type="search" id="sp-q" class="form-control" placeholder="Search S4, description, serial, user…" style="max-width:320px">
+    </div>
+    <div id="sp-list"><p class="text-muted">Loading…</p></div>
+  </main>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+<script src="/js/shell.js?v=20261204a"></script>
+<script src="/js/auth.js?v=20261124a"></script>
+<script src="/js/app.js?v=20261201b"></script>
+<script src="/js/sap-mapping.js?v=20261204a"></script>
+</body>
+</html>

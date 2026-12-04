@@ -47,6 +47,7 @@ app.use('/api/personnel', require('./routes/personnel'));
 app.use('/api/maintenance', require('./routes/maintenance'));
 app.use('/api/licenses', require('./routes/licenses'));
 app.use('/api/reports', require('./routes/reports'));
+app.use('/api/sap', require('./routes/sap'));
 app.use('/api/budget', require('./routes/budget'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/countries', require('./routes/countries'));
