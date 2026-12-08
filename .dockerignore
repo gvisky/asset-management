@@ -10,3 +10,6 @@ deploy/.env
 deploy/backups
 deploy/data
 backups
+deploy/collector
+collector/config.json
+collector/targets-cache.json

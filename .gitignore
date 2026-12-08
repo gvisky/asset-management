@@ -21,3 +21,7 @@ collector/targets-cache.json
 deploy/.env
 deploy/backups/
 deploy/data/
+
+# System Health collector on the server: its settings hold the collector key / SNMP passwords
+deploy/collector/config.json
+deploy/collector/targets-cache.json
