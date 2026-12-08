@@ -11,10 +11,16 @@
      POST /api/health/collectors/:id/revoke · DELETE /api/health/collectors/:id   (IT admin)
      GET  /api/health/collectors/:id/devices    Server Inventory network devices it could monitor (IT)
      PUT  /api/health/collectors/:id/targets    { targets: [{ server_id, profile }] } — what it monitors (IT admin)
+     GET  /api/health/collectors/:id/lines      Internet lines on the Network map (role "ISP / external") it could ping (IT)
+     PUT  /api/health/collectors/:id/lines      { lines: [{ device_id, ip }] } — the lines it pings (IT admin)
 
    Monitoring from Server Inventory: IT ticks network devices (Cisco switches, routers, WLC …) with an IP address for a
    collector; the collector fetches that list every few minutes and checks each one by SNMP (Cisco: CPU, memory,
    temperature / fans / power supplies, PoE, model / serial / IOS version). SNMP passwords stay on the collector PC.
+
+   Internet lines: IT ticks the ISP lines of the Network map (leased line / FTTH routers) and the IP to ping for each —
+   best the ISP's gateway of that line; the collector pings each one every minute (5 pings: loss and time) → a line that
+   stops answering is DOWN, packet loss or a slow answer is a warning.
 
    Only the latest status per check is stored (+ a short list of status changes). */
 
@@ -55,16 +61,23 @@ const devIp = (s) => ipOf(s.ip_address) || ipOf(s.map_ip);
 const vendorOf = (s) => (/cisco|nexus|catalyst|\bisr\b|\bair-|c9[0-9]{3}|ws-c|n[0-9]k/i.test(`${s.producer} ${s.brand_model}`) ? 'cisco' : '');
 const deviceName = (s) => s.hostname || s.brand_model || `Device ${s.server_id || s.id}`;
 
+const LINE_SQL = `SELECT l.device_id, l.ip, d.site, d.hostname, d.alias, d.model FROM health_lines l JOIN net_devices d ON d.id = l.device_id
+  WHERE l.collector_id = ?`;
+const lineName = (d) => `Internet line · ${d.alias || d.hostname}`;
+
 router.get('/targets', wrap(async (req, res) => {
   const col = await collectorOf(req, res); if (!col) return;
   const rows = (await all(TARGET_SQL, [col.id])).filter(s => s.status === 'Active' && devIp(s));
+  const lines = (await all(LINE_SQL, [col.id])).filter(l => ipOf(l.ip));
   res.json({ targets: rows.map(s => ({ server_id: s.server_id, name: deviceName(s), host: devIp(s), profile: s.profile || '',
-    vendor: vendorOf(s), model: s.brand_model || '', category: s.category || '', serial: s.serial_no || '', location: s.location || '' })) });
+    vendor: vendorOf(s), model: s.brand_model || '', category: s.category || '', serial: s.serial_no || '', location: s.location || '' })),
+    lines: lines.map(l => ({ device_id: l.device_id, name: lineName(l), host: ipOf(l.ip), site: l.site || '' })) });
 }));
 
 router.post('/ingest', wrap(async (req, res) => {
   const col = await collectorOf(req, res); if (!col) return;
   const mine = new Set((await all('SELECT server_id FROM health_targets WHERE collector_id = ?', [col.id])).map(t => t.server_id));
+  const myLines = new Set((await all('SELECT device_id FROM health_lines WHERE collector_id = ?', [col.id])).map(t => t.device_id));
 
   const b = req.body || {};
   const checks = Array.isArray(b.checks) ? b.checks.slice(0, MAX_CHECKS) : [];
@@ -81,17 +94,18 @@ router.post('/ingest', wrap(async (req, res) => {
     if (detail.length > MAX_DETAIL) detail = '';
     const latency = Number.isFinite(Number(c.latency_ms)) ? Math.round(Number(c.latency_ms)) : null;
     const sid = mine.has(Number(c.server_id)) ? Number(c.server_id) : null;   // only a device this collector was given
-    const row = [str(c.name) || key, str(c.kind, 20), str(c.target), status, str(c.summary, 300), latency, detail, sid];
+    const nid = myLines.has(Number(c.net_device_id)) ? Number(c.net_device_id) : null;  // an internet line it was given
+    const row = [str(c.name) || key, str(c.kind, 20), str(c.target), status, str(c.summary, 300), latency, detail, sid, nid];
     const old = existing.get(key);
     if (old) {
-      stmts.push({ sql: `UPDATE health_checks SET name = ?, kind = ?, target = ?, status = ?, summary = ?, latency_ms = ?, detail = ?, server_id = ?,
+      stmts.push({ sql: `UPDATE health_checks SET name = ?, kind = ?, target = ?, status = ?, summary = ?, latency_ms = ?, detail = ?, server_id = ?, net_device_id = ?,
                            status_since = CASE WHEN status = ? THEN status_since ELSE ? END, last_seen_at = ?
                          WHERE collector_id = ? AND check_key = ?`,
                    args: [...row, status, now, now, col.id, key] });
       if (old.status !== status) changes.push({ key, name: row[0], from: old.status, to: status, summary: row[4] });
     } else {
       stmts.push({ sql: `INSERT INTO health_checks (collector_id, check_key, name, kind, target, status, summary, latency_ms, detail,
-                           server_id, status_since, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           server_id, net_device_id, status_since, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                          ON CONFLICT (collector_id, check_key) DO NOTHING`,
                    args: [col.id, key, ...row, now, now] });
       changes.push({ key, name: row[0], from: 'new', to: status, summary: row[4] });
@@ -180,10 +194,17 @@ router.get('/', wrap(async (req, res) => {
       .map(r => [r.id, r]));
     for (const c of checks) if (c.server_id) c.server = recs.get(c.server_id) || null;
   }
+  // Internet-line checks: the Network map device (site, name) they belong to.
+  const nids = [...new Set(checks.map(c => c.net_device_id).filter(Boolean))];
+  if (nids.length) {
+    const devs = new Map((await all(`SELECT id, site, hostname, alias, model FROM net_devices WHERE id IN (${nids.map(() => '?').join(',')})`, nids)).map(d => [d.id, d]));
+    for (const c of checks) if (c.net_device_id) c.line = devs.get(c.net_device_id) || null;
+  }
+  const lineCount = new Map((await all('SELECT collector_id, COUNT(*) AS n FROM health_lines GROUP BY collector_id')).map(t => [t.collector_id, t.n]));
   const targets = await all('SELECT collector_id, COUNT(*) AS n FROM health_targets GROUP BY collector_id');
   const tCount = new Map(targets.map(t => [t.collector_id, t.n]));
   res.json({
-    collectors: collectors.map(c => ({ ...c, targets: tCount.get(c.id) || 0, online: !c.revoked && c.age_s != null && c.age_s <= STALE_SECONDS })),
+    collectors: collectors.map(c => ({ ...c, targets: tCount.get(c.id) || 0, lines: lineCount.get(c.id) || 0, online: !c.revoked && c.age_s != null && c.age_s <= STALE_SECONDS })),
     checks, events, staleSeconds: STALE_SECONDS, canManage: isITAdmin(req.user),
   });
 }));
@@ -220,6 +241,7 @@ router.delete('/collectors/:id', itAdminOnly, wrap(async (req, res) => {
     { sql: 'DELETE FROM health_checks WHERE collector_id = ?', args: [c.id] },
     { sql: 'DELETE FROM health_events WHERE collector_id = ?', args: [c.id] },
     { sql: 'DELETE FROM health_targets WHERE collector_id = ?', args: [c.id] },
+    { sql: 'DELETE FROM health_lines WHERE collector_id = ?', args: [c.id] },
     { sql: 'DELETE FROM health_collectors WHERE id = ?', args: [c.id] },
   ]);
   await audit(req.user, 'HEALTH', null, `Deleted System Health collector "${c.name}" and its checks`);
@@ -282,6 +304,69 @@ router.put('/collectors/:id/targets', itAdminOnly, wrap(async (req, res) => {
   const added = ids.filter(id => !before.some(t => t.server_id === id)).length;
   await audit(req.user, 'HEALTH', null, `Monitoring "${c.name}": ${ids.length} Server Inventory device(s) by SNMP (${added} added, ${gone.length} removed)`);
   res.json({ ok: true, targets: ids.length, added, removed: gone.length });
+}));
+
+// ── Internet lines from the Network map ───────────────────────────────────────
+// GET /api/health/collectors/:id/lines → { collector, lines: [{ device_id, site, hostname, alias, model, ips: [{ name, ip }],
+//   picked, ip, suggested, check }] } — every Network map device with role "ISP / external" (not retired), all sites.
+//   ips = the IPv4 addresses the map has for it (Gateway, IP address, Device IP, management IP); suggested = the one to ping
+//   (the ISP gateway when known: beyond our own equipment, so it answers only while the line works).
+const IP_PREF = [/gateway|gw/i, /device/i, /ip address|wan|public/i];
+function lineIps(d) {
+  let list = [];
+  try { list = JSON.parse(d.ips || '[]'); } catch { list = []; }
+  const out = [];
+  for (const x of list) { const ip = ipOf(x.ip); if (ip && !out.some(o => o.ip === ip)) out.push({ name: str(x.name, 40) || 'IP', ip }); }
+  const m = ipOf(d.mgmt_ip); if (m && !out.some(o => o.ip === m)) out.push({ name: 'Management IP', ip: m });
+  return out;
+}
+const suggestIp = (ips) => { for (const re of IP_PREF) { const f = ips.find(x => re.test(x.name)); if (f) return f.ip; } return ips[0] ? ips[0].ip : ''; };
+const LINE_COLS = 'id, site, hostname, alias, model, mgmt_ip, ips, state';
+
+router.get('/collectors/:id/lines', wrap(async (req, res) => {
+  const c = await get('SELECT * FROM health_collectors WHERE id = ?', [req.params.id]);
+  if (!c) return res.status(404).json({ error: 'Collector not found' });
+  if (collectorNotYours(req, c)) return res.status(403).json({ error: 'Not in your region' });
+  const picked = new Map((await all('SELECT device_id, ip FROM health_lines WHERE collector_id = ?', [c.id])).map(l => [l.device_id, l]));
+  const checks = new Map((await all('SELECT net_device_id, status, summary FROM health_checks WHERE collector_id = ? AND net_device_id IS NOT NULL', [c.id]))
+    .map(k => [k.net_device_id, k]));
+  const devs = await all(`SELECT ${LINE_COLS} FROM net_devices WHERE role = 'ISP / external' AND COALESCE(state, '') <> 'retired' ORDER BY site, hostname`);
+  const extra = [...picked.keys()].filter(id => !devs.some(d => d.id === id));   // ticked earlier, since retired / role changed
+  if (extra.length) devs.push(...await all(`SELECT ${LINE_COLS} FROM net_devices WHERE id IN (${extra.map(() => '?').join(',')})`, extra));
+  res.json({
+    collector: { id: c.id, name: c.name, site: c.site, country: c.country },
+    lines: devs.map(d => { const ips = lineIps(d); return { device_id: d.id, site: d.site || '', hostname: d.hostname, alias: d.alias || '', model: d.model || '',
+      ips, suggested: suggestIp(ips), picked: picked.has(d.id), ip: (picked.get(d.id) || {}).ip || '', check: checks.get(d.id) || null }; }),
+  });
+}));
+
+// PUT /api/health/collectors/:id/lines { lines: [{ device_id, ip }] } — replaces the list (IP = any IPv4 address, from the
+// map or typed). A line taken off loses its check card on this collector.
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+router.put('/collectors/:id/lines', itAdminOnly, wrap(async (req, res) => {
+  const c = await get('SELECT * FROM health_collectors WHERE id = ?', [req.params.id]);
+  if (!c) return res.status(404).json({ error: 'Collector not found' });
+  if (collectorNotYours(req, c)) return res.status(403).json({ error: 'Not in your region' });
+  const list = Array.isArray((req.body || {}).lines) ? req.body.lines.slice(0, 50) : [];
+  const want = new Map();
+  for (const l of list) {
+    const id = Number(l && l.device_id), ip = str(l && l.ip, 60);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    if (!IPV4.test(ip)) return res.status(400).json({ error: `"${ip || '(empty)'}" is not an IPv4 address — pick or type the IP to ping for each ticked line` });
+    want.set(id, ip);
+  }
+  const ids = [...want.keys()];
+  const found = ids.length ? await all(`SELECT id FROM net_devices WHERE id IN (${ids.map(() => '?').join(',')})`, ids) : [];
+  if (found.length !== ids.length) return res.status(400).json({ error: 'A line was not found on the Network map (deleted?) — reload and try again' });
+  const before = await all('SELECT device_id FROM health_lines WHERE collector_id = ?', [c.id]);
+  const gone = before.map(l => l.device_id).filter(id => !want.has(id));
+  await batch([
+    { sql: 'DELETE FROM health_lines WHERE collector_id = ?', args: [c.id] },
+    ...ids.map(id => ({ sql: 'INSERT INTO health_lines (collector_id, device_id, ip, added_by) VALUES (?, ?, ?, ?)', args: [c.id, id, want.get(id), req.user.username] })),
+    ...gone.map(id => ({ sql: 'DELETE FROM health_checks WHERE collector_id = ? AND net_device_id = ?', args: [c.id, id] })),
+  ]);
+  await audit(req.user, 'HEALTH', null, `Monitoring "${c.name}": pings ${ids.length} internet line(s)${ids.length ? ` (${ids.map(id => want.get(id)).join(', ')})` : ''}`);
+  res.json({ ok: true, lines: ids.length, removed: gone.length });
 }));
 
 module.exports = router;

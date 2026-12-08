@@ -86,7 +86,8 @@ function renderHealth() {
       <td class="text-sm">${hEsc([c.site, c.country].filter(Boolean).join(' · ')) || '—'}</td>
       <td class="text-sm">${c.revoked ? '—' : c.online ? `<span style="color:#16a34a">● ${ago(c.last_seen_at)}</span>` : `<span style="color:#dc2626">${c.last_seen_at ? ago(c.last_seen_at) : 'never'}</span>`}</td>
       <td class="text-sm text-muted">${hEsc(c.version || '—')}${c.last_ip ? ' · ' + hEsc(c.last_ip) : ''}</td>
-      <td style="white-space:nowrap">${c.revoked ? '' : `<button class="btn btn-ghost btn-sm" title="Server Inventory devices this collector checks by SNMP" onclick="openDevices(${c.id})">🖧 Devices${c.targets ? ` (${c.targets})` : ''}</button>`}
+      <td style="white-space:nowrap">${c.revoked ? '' : `<button class="btn btn-ghost btn-sm" title="Server Inventory devices this collector checks by SNMP" onclick="openDevices(${c.id})">🖧 Devices${c.targets ? ` (${c.targets})` : ''}</button>
+        <button class="btn btn-ghost btn-sm" title="Internet lines from the Network map this collector pings" onclick="openLines(${c.id})">🌐 Internet lines${c.lines ? ` (${c.lines})` : ''}</button>`}
         ${canManage ? `${c.revoked ? '' : `<button class="btn btn-ghost btn-sm" onclick="revokeCollector(${c.id}, ${jsArg(c.name)})">Revoke key</button>`}
         <button class="btn btn-ghost btn-sm" onclick="deleteCollector(${c.id}, ${jsArg(c.name)})">Delete</button>` : ''}</td></tr>`).join('')
     : `<tr><td colspan="5" class="empty-state">No collectors yet${canManage ? ' — click ➕ Add collector.' : '.'}</td></tr>`;
@@ -113,6 +114,8 @@ function checkCard(ch) {
     ${d.uptime ? `<div class="hl-meta">Up time <b>${hEsc(d.uptime)}</b>${d.sysName ? ` · ${hEsc(d.sysName)}` : ''}${d.ports ? ` · ports up <b>${d.ports.up}</b>/${d.ports.total}` : ''}</div>` : ''}
     ${d.cisco ? ciscoBlock(d.cisco, inv) : ''}
     ${ifRows ? `<div class="hl-ifs">${ifRows}</div>` : ''}
+    ${d.sent > 1 ? `<div class="hl-meta">Last round: <b>${d.received}/${d.sent}</b> replies${d.loss ? ` · <span style="color:${d.loss >= 100 ? '#dc2626' : '#d97706'}">${d.loss}% loss</span>` : ''}</div>` : ''}
+    ${ch.line ? `<div class="hl-meta">🌐 <a href="/network-map.html?site=${encodeURIComponent(ch.line.site || '')}&host=${encodeURIComponent(ch.line.hostname)}">Network map: ${hEsc(ch.line.hostname)}</a>${ch.line.site ? ` · ${hEsc(ch.line.site)}` : ''}</div>` : ''}
     ${ch.server_id ? `<div class="hl-meta">🗄 <a href="/server-inventory.html?view=${ch.server_id}">Server Inventory record</a>${inv && inv.brand_model ? ` · ${hEsc(inv.brand_model)}` : ''}</div>` : ''}
     <div class="hl-foot"><span>${hEsc(ch.kind.toUpperCase())} · ${hEsc(ch.target)}</span><span title="Status since ${localTime(ch.status_since)}">${HL[st] ? HL[st][1] : st} for ${since(ch.status_since)}</span></div>
   </div>`;
@@ -277,6 +280,90 @@ async function saveDevices() {
     const r = await apiPut(`/api/health/collectors/${hlDev.collector.id}/targets`, { targets });
     showToast(`Saved — ${r.targets} device(s) monitored${r.added ? `, ${r.added} added` : ''}${r.removed ? `, ${r.removed} removed` : ''}`);
     closeDevices(); loadHealth();
+  } catch (e) {
+    let m = 'Could not save'; try { m = JSON.parse(e.message).error || m; } catch { /* keep */ }
+    showToast(m, 'error');
+  } finally { btn.disabled = false; }
+}
+
+// ── Internet lines from the Network map (per collector) ───────────────────────
+// Every Network map device with role "ISP / external" (leased line / FTTH routers). Tick a line, pick the IP to ping
+// (the ISP gateway of that line is suggested: it answers only while the line works) or type another. IT admins save.
+let hlLines = null;
+async function openLines(colId) {
+  let ov = document.getElementById('ln-ov');
+  if (!ov) {
+    document.body.insertAdjacentHTML('beforeend', `<div class="modal-overlay" id="ln-ov"><div class="modal" style="max-width:980px">
+      <div class="modal-header"><span class="modal-title" id="ln-t">Internet lines</span><button class="modal-close" onclick="closeLines()" aria-label="Close">✕</button></div>
+      <div class="modal-body" style="padding-top:10px">
+        <p class="text-sm text-muted" style="margin:0 0 8px">The ISP lines on the <b>Network map</b> (devices with role <i>ISP / external</i>). Tick the lines this collector
+          should <b>ping every minute</b> (5 pings): no reply → <b>Down</b> and an alert, packet loss or slower than 150 ms → <b>Warning</b>.
+          Pick the IP to ping: best the <b>ISP gateway</b> of that line (it sits on the ISP side, so it only answers while the line works);
+          the router's own address only shows the box is on. The collector picks the list up within 10 minutes.</p>
+        <div class="table-wrap" style="max-height:52vh;overflow:auto"><table class="hl-dev-tbl">
+          <thead><tr><th style="width:28px"></th><th>Site</th><th>Line</th><th>Model</th><th>IP to ping</th><th>Now</th></tr></thead>
+          <tbody id="ln-b"></tbody></table></div>
+      </div>
+      <div class="modal-footer"><span class="text-muted text-sm" id="ln-n" style="margin-right:auto"></span><button class="btn btn-ghost" onclick="closeLines()">Close</button><button class="btn btn-primary" id="ln-save">Save</button></div>
+    </div></div>`);
+    ov = document.getElementById('ln-ov');
+    const body = document.getElementById('ln-b');
+    const sync = (tr) => {
+      const l = hlLines.lines.find(x => x.device_id === Number(tr.dataset.id)); if (!l) return;
+      l.picked = tr.querySelector('.ln-pick').checked;
+      const sel = tr.querySelector('.ln-sel'), other = tr.querySelector('.ln-ip');
+      other.style.display = sel.value === '__other' ? '' : 'none';
+      l.ip = sel.value === '__other' ? other.value.trim() : sel.value;
+      if (l.picked && !l.ip) other.focus();
+      renderLineCount();
+    };
+    body.addEventListener('change', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) sync(tr); });
+    body.addEventListener('input', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr && e.target.matches('.ln-ip')) sync(tr); });
+    document.getElementById('ln-save').addEventListener('click', saveLines);
+  }
+  document.getElementById('ln-b').innerHTML = '<tr><td colspan="6" class="empty-state">Loading…</td></tr>';
+  ov.classList.add('open');
+  try {
+    hlLines = await apiGet(`/api/health/collectors/${colId}/lines`);
+    const c = hlLines.collector;
+    document.getElementById('ln-t').textContent = `Internet lines pinged by "${c.name}"${c.site ? ` · ${c.site}` : ''}`;
+    document.getElementById('ln-save').style.display = hlData && hlData.canManage ? '' : 'none';
+    for (const l of hlLines.lines) if (!l.picked) l.ip = l.suggested;
+    renderLines();
+  } catch (e) {
+    let m = 'Could not load the lines'; try { m = JSON.parse(e.message).error || m; } catch { /* keep */ }
+    document.getElementById('ln-b').innerHTML = `<tr><td colspan="6" class="empty-state">${hEsc(m)}</td></tr>`;
+  }
+}
+function closeLines() { document.getElementById('ln-ov').classList.remove('open'); }
+function renderLineCount() { document.getElementById('ln-n').textContent = `${hlLines.lines.filter(l => l.picked).length} line(s) ticked`; }
+function renderLines() {
+  const can = hlData && hlData.canManage;
+  document.getElementById('ln-b').innerHTML = hlLines.lines.length ? hlLines.lines.map(l => {
+    const known = l.ips.some(x => x.ip === l.ip);
+    const opts = l.ips.map(x => `<option value="${hEsc(x.ip)}"${x.ip === l.ip ? ' selected' : ''}>${hEsc(x.ip)} — ${hEsc(x.name)}${x.ip === l.suggested ? ' ✓' : ''}</option>`).join('')
+      + `<option value="__other"${!known ? ' selected' : ''}>Other IP…</option>`;
+    return `<tr data-id="${l.device_id}">
+      <td><input type="checkbox" class="ln-pick" ${l.picked ? 'checked' : ''} ${can ? '' : 'disabled'} aria-label="Ping ${hEsc(l.alias || l.hostname)}"></td>
+      <td>${hEsc(l.site)}</td>
+      <td><a href="/network-map.html?site=${encodeURIComponent(l.site)}&host=${encodeURIComponent(l.hostname)}" target="_blank" rel="noopener">${hEsc(l.hostname)}</a>${l.alias ? `<div class="text-muted">${hEsc(l.alias)}</div>` : ''}</td>
+      <td>${hEsc(l.model)}</td>
+      <td style="white-space:nowrap"><select class="form-control ln-sel" style="display:inline-block;width:auto;max-width:240px;padding:2px 6px;font-size:12px" ${can ? '' : 'disabled'}>${opts}</select>
+        <input class="form-control ln-ip" value="${hEsc(known ? '' : l.ip)}" placeholder="e.g. 113.161.1.1" style="display:${known ? 'none' : 'inline-block'};width:130px;padding:2px 6px;font-size:12px" ${can ? '' : 'disabled'}></td>
+      <td>${l.check ? `${pill(l.check.status)}<div class="text-muted" style="font-size:11px">${hEsc(l.check.summary)}</div>` : l.picked ? '<span class="text-muted">waiting</span>' : ''}</td></tr>`;
+  }).join('') : '<tr><td colspan="6" class="empty-state">No internet lines on the Network map yet. Give the ISP routers the role <b>ISP / external</b> on the Network map (with their IP addresses), then open this again.</td></tr>';
+  renderLineCount();
+}
+async function saveLines() {
+  const btn = document.getElementById('ln-save');
+  const lines = hlLines.lines.filter(l => l.picked).map(l => ({ device_id: l.device_id, ip: l.ip || '' }));
+  const bad = hlLines.lines.find(l => l.picked && !/^\d{1,3}(\.\d{1,3}){3}$/.test(l.ip || ''));
+  if (bad) { showToast(`Pick or type the IP to ping for ${bad.alias || bad.hostname}`, 'error'); return; }
+  btn.disabled = true;
+  try {
+    const r = await apiPut(`/api/health/collectors/${hlLines.collector.id}/lines`, { lines });
+    showToast(`Saved — ${r.lines} line(s) pinged${r.removed ? `, ${r.removed} removed` : ''}`);
+    closeLines(); loadHealth();
   } catch (e) {
     let m = 'Could not save'; try { m = JSON.parse(e.message).error || m; } catch { /* keep */ }
     showToast(m, 'error');

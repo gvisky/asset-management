@@ -18,6 +18,9 @@
            node collector.js --dry-run  run once and print, don't send
            node collector.js --config D:\path\config.json
 
+   Internet lines: the ISP lines IT ticked on the website (Monitoring → Collectors → 🌐 Internet lines) are pinged 5 times
+   every round: no reply = DOWN, some lost or slow = warning. Nothing to set in config.json.
+
    Devices from Server Inventory: with "inventory" in config.json, the collector also asks the website every few minutes
    which Server Inventory devices IT ticked for it (Monitoring → Collectors → Devices) and checks each one by SNMP with the
    settings of its profile ("inventory.profiles"; no profile → "inventory.snmp"). The SNMP passwords stay in config.json. */
@@ -29,7 +32,7 @@ const http = require('http');
 const https = require('https');
 const { execFile } = require('child_process');
 
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const cfgPath = args.includes('--config') ? args[args.indexOf('--config') + 1] : path.join(__dirname, 'config.json');
@@ -54,26 +57,34 @@ const log = (...a) => console.log(new Date().toISOString().replace('T', ' ').sli
 const keyOf = (c) => c._key || c.key || `${c.type}:${c.url || c.host || ''}`;
 
 // ── ping ──────────────────────────────────────────────────────────────────────
-function ping(host, timeoutMs = 1500) {
+// `count` pings in one go (1 by default; internet lines use 5) → { ok, ms (average), sent, received }.
+function ping(host, timeoutMs = 1500, count = 1) {
   const win = process.platform === 'win32';
-  const a = win ? ['-n', '1', '-w', String(timeoutMs), host] : ['-c', '1', '-W', String(Math.ceil(timeoutMs / 1000)), host];
+  const n = Math.max(1, Math.min(20, Number(count) || 1));
+  const a = win ? ['-n', String(n), '-w', String(timeoutMs), host] : ['-c', String(n), '-i', '0.5', '-W', String(Math.ceil(timeoutMs / 1000)), host];
   const t0 = Date.now();
   return new Promise((resolve) => {
-    execFile('ping', a, { timeout: timeoutMs + 3000, windowsHide: true }, (err, stdout) => {
-      if (err && err.code === 'ENOENT') return resolve({ ok: false, ms: null, missing: true });
-      const out = String(stdout || '');
-      // Windows prints "Destination host unreachable" with exit code 0 — require a real reply line.
-      const ok = !err && /ttl=/i.test(out);
-      const m = out.match(/time[=<]\s*([\d.]+)\s*ms/i);
-      resolve({ ok, ms: ok ? (m ? Math.round(Number(m[1])) : Date.now() - t0) : null });
+    execFile('ping', a, { timeout: n * (timeoutMs + 1000) + 3000, windowsHide: true }, (err, stdout) => {
+      if (err && err.code === 'ENOENT') return resolve({ ok: false, ms: null, missing: true, sent: n, received: 0 });
+      // Windows prints "Destination host unreachable" with exit code 0 — only real reply lines (with TTL) count.
+      const replies = String(stdout || '').split(/\r?\n/).filter(l => /ttl=/i.test(l));
+      const times = replies.map(l => { const m = l.match(/time[=<]\s*([\d.]+)\s*ms/i); return m ? Number(m[1]) : null; }).filter(v => v != null);
+      const received = replies.length;
+      const ms = received ? (times.length ? Math.round(times.reduce((x, y) => x + y, 0) / times.length) : Date.now() - t0) : null;
+      resolve({ ok: received > 0, ms, sent: n, received });
     });
   });
 }
 
 async function checkPing(c) {
-  const r = await ping(c.host, c.timeoutMs);
+  const r = await ping(c.host, c.timeoutMs, c.count);
   if (r.missing) return { status: 'unknown', latency_ms: null, summary: 'The ping command is not available on the collector PC' };
-  return { status: r.ok ? 'up' : 'down', latency_ms: r.ms, summary: r.ok ? `Reply in ${r.ms} ms` : 'No reply to ping' };
+  if (!r.ok) return { status: 'down', latency_ms: null, summary: r.sent > 1 ? `No reply (${r.sent} pings lost)` : 'No reply to ping',
+    detail: r.sent > 1 ? { sent: r.sent, received: 0, loss: 100 } : undefined };
+  const lost = r.sent - r.received, loss = Math.round((lost / r.sent) * 100);
+  return { status: lost ? 'warn' : 'up', latency_ms: r.ms,
+    summary: r.sent > 1 ? `${r.received}/${r.sent} replies${lost ? ` (${loss}% loss)` : ''} · avg ${r.ms} ms` : `Reply in ${r.ms} ms`,
+    detail: r.sent > 1 ? { sent: r.sent, received: r.received, loss } : undefined };
 }
 
 // ── tcp port ─────────────────────────────────────────────────────────────────
@@ -378,37 +389,46 @@ async function ciscoDetail(sess, c) {
 const cachePath = path.join(path.dirname(cfgPath), 'targets-cache.json');
 let invTargets = null, invFetchedAt = 0;
 async function inventoryChecks(cfg) {
-  const inv = cfg.inventory;
-  if (!inv || inv.enabled === false) return [];
+  const inv = cfg.inventory || {};
+  if (inv.enabled === false) return [];
   const every = Math.max(2, Number(inv.refreshMinutes) || 10) * 60000;
   if (!invTargets || Date.now() - invFetchedAt > every) {
+    const count = (x) => `${x.targets.length} device(s), ${x.lines.length} internet line(s)`;
     try {
       const res = await fetch(cfg.server.replace(/\/+$/, '') + '/api/health/targets', {
         headers: { Authorization: 'Bearer ' + cfg.key, 'User-Agent': 'HayatHealthCollector/' + VERSION }, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const list = (await res.json()).targets || [];
-      if (!invTargets || JSON.stringify(list) !== JSON.stringify(invTargets)) log(`Server Inventory: ${list.length} device(s) to monitor`);
-      invTargets = list; invFetchedAt = Date.now();
-      try { fs.writeFileSync(cachePath, JSON.stringify(list)); } catch { /* read-only folder: fine */ }
+      const j = await res.json();
+      const got = { targets: j.targets || [], lines: j.lines || [] };
+      if (!invTargets || JSON.stringify(got) !== JSON.stringify(invTargets)) log(`From the website: ${count(got)} to monitor`);
+      invTargets = got; invFetchedAt = Date.now();
+      try { fs.writeFileSync(cachePath, JSON.stringify(got)); } catch { /* read-only folder: fine */ }
     } catch (e) {
-      if (!invTargets) { try { invTargets = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch { invTargets = []; } }
+      if (!invTargets) {
+        try { const c = JSON.parse(fs.readFileSync(cachePath, 'utf8')); invTargets = Array.isArray(c) ? { targets: c, lines: [] } : { targets: c.targets || [], lines: c.lines || [] }; }
+        catch { invTargets = { targets: [], lines: [] }; }
+      }
       invFetchedAt = Date.now() - every + 60000;   // try again in a minute
-      log('could not get the device list from the website:', e.message, `(using ${invTargets.length} known device(s))`);
+      log('could not get the device list from the website:', e.message, `(using ${count(invTargets)} known)`);
     }
   }
   const profiles = inv.profiles || {};
-  return invTargets.map(t => {
+  const devices = invTargets.targets.map(t => {
     const p = (t.profile && profiles[t.profile]) || inv.snmp || {};
     return { ...p, name: t.name + (t.location ? ` (${t.location})` : ''), type: 'snmp', host: t.host, server_id: t.server_id,
       vendor: t.vendor, _key: `inv:${t.server_id}`, _noProfile: !!t.profile && !profiles[t.profile] ? t.profile : '' };
   });
+  // Internet lines (Network map): 5 pings each; slower than "lineSlowMs" (default 150 ms) on average → warning.
+  const lines = invTargets.lines.map(l => ({ name: l.name + (l.site ? ` (${l.site})` : ''), type: 'ping', host: l.host, count: inv.linePings || 5,
+    timeoutMs: 1500, slowMs: inv.lineSlowMs || 150, net_device_id: l.device_id, _key: `line:${l.device_id}` }));
+  return [...devices, ...lines];
 }
 
 // ── run one round ─────────────────────────────────────────────────────────────
 async function runCheck(c) {
   const key = keyOf(c);
   const base = { key, name: c.name || key, kind: c.type, target: c.url || [c.host, c.port].filter(Boolean).join(':'),
-    ...(c.server_id ? { server_id: c.server_id } : {}) };
+    ...(c.server_id ? { server_id: c.server_id } : {}), ...(c.net_device_id ? { net_device_id: c.net_device_id } : {}) };
   if (c._noProfile) return { ...base, status: 'unknown', summary: `SNMP profile "${c._noProfile}" is not in config.json (inventory.profiles)` };
   if (c.server_id && String(c.version || '2c') !== '3' && !c.community) return { ...base, status: 'unknown', summary: 'No SNMP community in config.json (inventory.snmp)' };
   try {
@@ -419,7 +439,10 @@ async function runCheck(c) {
     else if (c.type === 'tcp') r = await checkTcp(c);
     else r = { status: 'unknown', summary: `Unknown check type "${c.type}"` };
     // Optional "slowMs": answering but slower than that → amber.
-    if (r.status === 'up' && c.slowMs && r.latency_ms != null && r.latency_ms > c.slowMs) r.status = 'warn';
+    if (r.status === 'up' && c.slowMs && r.latency_ms != null && r.latency_ms > c.slowMs) {
+      r.status = 'warn';
+      if (c.type === 'ping') r.summary += ` (slow, over ${c.slowMs} ms)`;
+    }
     return { ...base, ...r };
   } catch (e) {
     return { ...base, status: 'unknown', summary: `Check failed: ${e.message || e}` };
