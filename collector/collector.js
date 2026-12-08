@@ -32,7 +32,7 @@ const http = require('http');
 const https = require('https');
 const { execFile } = require('child_process');
 
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const cfgPath = args.includes('--config') ? args[args.indexOf('--config') + 1] : path.join(__dirname, 'config.json');
@@ -481,11 +481,27 @@ async function round(cfg, verbose) {
   if (!verbose && ++rounds % Math.round(3600 / cfg.intervalSeconds) === 0) log(`running — ${results.filter(r => r.status === 'up').length}/${results.length} up`);
 }
 
+// Running as a service it must never stop: an unexpected error is logged and the next round goes on.
+const once = flag('--once') || flag('--dry-run');
+if (!once) {
+  process.on('uncaughtException', (e) => log('unexpected error (still running):', (e && e.stack) || e));
+  process.on('unhandledRejection', (e) => log('unexpected error (still running):', (e && e.stack) || e));
+}
+
 (async () => {
   let cfg;
-  try { cfg = loadConfig(); } catch (e) { console.error(`Config problem (${cfgPath}): ${e.message}`); process.exit(1); }
+  for (;;) {
+    try { cfg = loadConfig(); break; }
+    catch (e) {
+      const msg = `Config problem (${cfgPath}): ${e.message}`;
+      if (once) { console.error(msg); process.exit(1); }
+      // As a service: a typo in config.json must not stop monitoring for good — say so, try again in a minute.
+      log(msg, '— fix config.json; trying again in 60 s');
+      await new Promise(r => setTimeout(r, 60000));
+    }
+  }
   log(`Hayat System Health collector ${VERSION} — ${cfg.checks.length} check(s), every ${cfg.intervalSeconds}s → ${cfg.server}`);
-  if (flag('--once') || flag('--dry-run')) {
+  if (once) {
     // SNMP traffic rates need two samples — take a second one shortly after the first.
     const snmpChecks = (await allChecks(cfg)).filter(c => c.type === 'snmp');
     if (snmpChecks.length) { await Promise.all(snmpChecks.map(runCheck)); await new Promise(r => setTimeout(r, 5000)); }
@@ -495,7 +511,7 @@ async function round(cfg, verbose) {
   for (;;) {
     const t0 = Date.now();
     try { cfg = loadConfig(); } catch (e) { log('config problem, keeping the previous one:', e.message); }
-    await round(cfg, false);
+    try { await round(cfg, false); } catch (e) { log('round failed (still running):', (e && e.message) || e); }
     await new Promise(r => setTimeout(r, Math.max(1000, cfg.intervalSeconds * 1000 - (Date.now() - t0))));
   }
 })();
