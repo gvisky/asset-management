@@ -6,7 +6,9 @@
    office has to be opened to the internet.
 
    Check types:
-     snmp  router / switch / UPS: up time, interfaces (up/down, traffic), via SNMP v2c or v3 (read-only)
+     snmp  router / switch / UPS: up time, interfaces (up/down, traffic), via SNMP v2c or v3 (read-only).
+           Cisco devices (found by their SNMP id) also give CPU, memory, temperature / fans / power supplies, PoE power,
+           interface errors, model / serial / IOS version and, on a wireless controller, the access points joined.
      ping  is the device answering?
      http  does an internal web app answer (and how fast)?
      tcp   is a port open (e.g. RDP 3389, SSH 22, SMB 445)?
@@ -14,7 +16,11 @@
    Usage:  node collector.js            run forever (every `intervalSeconds`)
            node collector.js --once     run the checks once, print them, send them, exit
            node collector.js --dry-run  run once and print, don't send
-           node collector.js --config D:\path\config.json */
+           node collector.js --config D:\path\config.json
+
+   Devices from Server Inventory: with "inventory" in config.json, the collector also asks the website every few minutes
+   which Server Inventory devices IT ticked for it (Monitoring → Collectors → Devices) and checks each one by SNMP with the
+   settings of its profile ("inventory.profiles"; no profile → "inventory.snmp"). The SNMP passwords stay in config.json. */
 
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +29,7 @@ const http = require('http');
 const https = require('https');
 const { execFile } = require('child_process');
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const cfgPath = args.includes('--config') ? args[args.indexOf('--config') + 1] : path.join(__dirname, 'config.json');
@@ -116,12 +122,35 @@ function snmpLib() {
   return snmp;
 }
 const OID = {
-  sysDescr: '1.3.6.1.2.1.1.1.0', sysUpTime: '1.3.6.1.2.1.1.3.0', sysName: '1.3.6.1.2.1.1.5.0',
+  sysDescr: '1.3.6.1.2.1.1.1.0', sysObjectID: '1.3.6.1.2.1.1.2.0', sysUpTime: '1.3.6.1.2.1.1.3.0', sysName: '1.3.6.1.2.1.1.5.0',
   ifDescr: '1.3.6.1.2.1.2.2.1.2', ifType: '1.3.6.1.2.1.2.2.1.3', ifAdmin: '1.3.6.1.2.1.2.2.1.7', ifOper: '1.3.6.1.2.1.2.2.1.8',
   ifIn: '1.3.6.1.2.1.2.2.1.10', ifOut: '1.3.6.1.2.1.2.2.1.16',
   ifName: '1.3.6.1.2.1.31.1.1.1.1', ifHCIn: '1.3.6.1.2.1.31.1.1.1.6', ifHCOut: '1.3.6.1.2.1.31.1.1.1.10',
-  ifAlias: '1.3.6.1.2.1.31.1.1.1.18',
+  ifAlias: '1.3.6.1.2.1.31.1.1.1.18', ifInErrors: '1.3.6.1.2.1.2.2.1.14', ifOutErrors: '1.3.6.1.2.1.2.2.1.20',
 };
+// Cisco (enterprise 9) and standard MIBs Cisco devices answer — each part is optional: a model that does not have it
+// just shows nothing for it.
+const CISCO = {
+  cpu5min: '1.3.6.1.4.1.9.9.109.1.1.1.1.8',        // CISCO-PROCESS-MIB cpmCPUTotal5minRev (%), one row per CPU
+  cpu1min: '1.3.6.1.4.1.9.9.109.1.1.1.1.7',
+  memUsed: '1.3.6.1.4.1.9.9.48.1.1.1.5',           // CISCO-MEMORY-POOL-MIB (bytes) — row 1 = Processor
+  memFree: '1.3.6.1.4.1.9.9.48.1.1.1.6',
+  memName: '1.3.6.1.4.1.9.9.48.1.1.1.2',
+  hcMemUsed: '1.3.6.1.4.1.9.9.221.1.1.1.1.18',     // CISCO-ENHANCED-MEMPOOL-MIB (IOS-XE: Catalyst 9000, ISR 4000)
+  hcMemFree: '1.3.6.1.4.1.9.9.221.1.1.1.1.20',
+  hcMemName: '1.3.6.1.4.1.9.9.221.1.1.1.1.3',
+  sysCpu: '1.3.6.1.4.1.9.9.305.1.1.1.0',           // CISCO-SYSTEM-EXT-MIB (NX-OS: Nexus) — % CPU / % memory
+  sysMem: '1.3.6.1.4.1.9.9.305.1.1.2.0',
+  tempDescr: '1.3.6.1.4.1.9.9.13.1.3.1.2', tempValue: '1.3.6.1.4.1.9.9.13.1.3.1.3', tempState: '1.3.6.1.4.1.9.9.13.1.3.1.6',
+  fanDescr: '1.3.6.1.4.1.9.9.13.1.4.1.2', fanState: '1.3.6.1.4.1.9.9.13.1.4.1.3',   // CISCO-ENVMON-MIB
+  psuDescr: '1.3.6.1.4.1.9.9.13.1.5.1.2', psuState: '1.3.6.1.4.1.9.9.13.1.5.1.3',
+  poePower: '1.3.6.1.2.1.105.1.3.1.1.2',           // POWER-ETHERNET-MIB: PoE budget (W) / used (W) per switch
+  poeUsed: '1.3.6.1.2.1.105.1.3.1.1.4',
+  entClass: '1.3.6.1.2.1.47.1.1.1.1.5',            // ENTITY-MIB: class 3 = chassis
+  entModel: '1.3.6.1.2.1.47.1.1.1.1.13', entSerial: '1.3.6.1.2.1.47.1.1.1.1.11', entSw: '1.3.6.1.2.1.47.1.1.1.1.10',
+  apName: '1.3.6.1.4.1.14179.2.2.1.1.3',           // AIRESPACE-WIRELESS-MIB: access points joined to a WLC
+};
+const ENV_STATE = { 1: 'normal', 2: 'warning', 3: 'critical', 4: 'shutdown', 5: 'not present', 6: 'not working' };
 
 function snmpSession(c) {
   const s = snmpLib();
@@ -184,9 +213,10 @@ async function checkSnmp(c, key) {
   let sess;
   try {
     sess = snmpSession(c);
-    const sys = await snmpGet(sess, [OID.sysDescr, OID.sysUpTime, OID.sysName]);
-    const [descr, type, admin, oper, name, alias, hcIn, hcOut] = await Promise.all(
-      [OID.ifDescr, OID.ifType, OID.ifAdmin, OID.ifOper, OID.ifName, OID.ifAlias, OID.ifHCIn, OID.ifHCOut].map(o => snmpWalk(sess, o, (c.timeoutMs || 3000) * 3)));
+    const sys = await snmpGet(sess, [OID.sysDescr, OID.sysUpTime, OID.sysName, OID.sysObjectID]);
+    const [descr, type, admin, oper, name, alias, hcIn, hcOut, inErr, outErr] = await Promise.all(
+      [OID.ifDescr, OID.ifType, OID.ifAdmin, OID.ifOper, OID.ifName, OID.ifAlias, OID.ifHCIn, OID.ifHCOut, OID.ifInErrors, OID.ifOutErrors]
+        .map(o => snmpWalk(sess, o, (c.timeoutMs || 3000) * 3)));
     const use64 = Object.keys(hcIn).length > 0;
     const [in32, out32] = use64 ? [{}, {}] : await Promise.all([OID.ifIn, OID.ifOut].map(o => snmpWalk(sess, o, (c.timeoutMs || 3000) * 3)));
 
@@ -195,17 +225,20 @@ async function checkSnmp(c, key) {
     const counters = {};
     let ifaces = Object.keys(descr).map(idx => {
       const inC = num(use64 ? hcIn[idx] : in32[idx]), outC = num(use64 ? hcOut[idx] : out32[idx]);
-      counters[idx] = { in: inC, out: outC };
-      let inBps = null, outBps = null;
+      const errC = (num(inErr[idx]) || 0) + (num(outErr[idx]) || 0);
+      counters[idx] = { in: inC, out: outC, err: errC };
+      let inBps = null, outBps = null, errors = null;
       const p = prev && prev.c[idx];
       if (p && p.in != null && inC != null && inC >= p.in && outC >= p.out) {      // skip counter reset / wrap
         const dt = (now - prev.t) / 1000;
         if (dt > 0) { inBps = ((inC - p.in) * 8) / dt; outBps = ((outC - p.out) * 8) / dt; }
       }
+      if (p && p.err != null && errC >= p.err) errors = errC - p.err;               // new errors since the last round
       return { index: Number(idx), name: text(name[idx]) || text(descr[idx]), descr: text(descr[idx]), alias: text(alias[idx]),
         type: num(type[idx]), admin: num(admin[idx]) === 1 ? 'up' : 'down', oper: num(oper[idx]) === 1 ? 'up' : 'down',
-        inBps, outBps, inTotal: inC, outTotal: outC };
+        inBps, outBps, inTotal: inC, outTotal: outC, errors };
     });
+    const allIfaces = ifaces;
     lastCounters.set(key, { t: now, c: counters });
 
     // Which interfaces to show: the ones listed in config ("interfaces"), else every enabled non-loopback one.
@@ -217,22 +250,42 @@ async function checkSnmp(c, key) {
         return f ? { ...f, label: w.label || f.name, required: w.required !== false }
                  : { label: w.label || w.match, name: w.match, oper: 'missing', required: w.required !== false };
       });
+    } else if (c.server_id) {
+      // A Server Inventory device (often a 48-port switch): only the ports with a description (uplinks, servers, APs …)
+      // and the ones with errors; the rest is counted.
+      ifaces = ifaces.filter(i => i.admin === 'up' && i.type !== 24 && (i.alias || i.errors > 0) && !/^(vlan|loopback|null|nve|mgmt)/i.test(i.name))
+        .map(i => ({ ...i, label: i.name, required: false }));
     } else {
       ifaces = ifaces.filter(i => i.admin === 'up' && i.type !== 24).map(i => ({ ...i, label: i.name, required: false }));
     }
     const downReq = ifaces.filter(i => i.required && i.oper !== 'up');
     const main = ifaces.find(i => i.required && i.oper === 'up' && i.inBps != null) || ifaces.find(i => i.inBps != null);
-    const summary = [`Up ${fmtUptime(sys[OID.sysUpTime])}`,
-      downReq.length ? `${downReq.map(i => i.label).join(', ')} down` : '',
-      main ? `${main.label} ↓${fmtBps(main.inBps)} ↑${fmtBps(main.outBps)}` : ''].filter(Boolean).join(' · ');
+    // Physical ports (Ethernet), for the "ports up" count.
+    const phys = allIfaces.filter(i => i.type === 6 || i.type === 117 || /ethernet|gigabit|^(gi|te|fa|tw|fo|hu|eth)\d/i.test(i.name));
+    const errIf = allIfaces.filter(i => i.errors >= (c.errorWarn || 100));
+
+    const isCisco = c.vendor === 'cisco' || /^1\.3\.6\.1\.4\.1\.9\./.test(String(sys[OID.sysObjectID] || '')) || /cisco/i.test(text(sys[OID.sysDescr]));
+    const cisco = isCisco ? await ciscoDetail(sess, c) : null;
+    const warns = [];
+    if (downReq.length) warns.push(`${downReq.map(i => i.label).join(', ')} down`);
+    if (errIf.length) warns.push(`errors on ${errIf.slice(0, 3).map(i => i.name).join(', ')}${errIf.length > 3 ? ` +${errIf.length - 3}` : ''}`);
+    if (cisco) warns.push(...cisco.warnings);
+
+    const summary = [`Up ${fmtUptime(sys[OID.sysUpTime])}`, ...warns.slice(0, 3),
+      cisco && cisco.cpu != null && !warns.some(w => /^CPU/.test(w)) ? `CPU ${cisco.cpu}%` : '',
+      cisco && cisco.memPct != null && !warns.some(w => /^memory/.test(w)) ? `Mem ${cisco.memPct}%` : '',
+      !downReq.length && main ? `${main.label} ↓${fmtBps(main.inBps)} ↑${fmtBps(main.outBps)}` : ''].filter(Boolean).join(' · ');
     return {
-      status: downReq.length ? (c.downIfAnyRequired ? 'down' : 'warn') : 'up',
+      status: downReq.length && c.downIfAnyRequired ? 'down' : warns.length ? 'warn' : 'up',
       latency_ms: null,
       summary,
       detail: { sysName: text(sys[OID.sysName]), sysDescr: text(sys[OID.sysDescr]).slice(0, 200),
         uptime: fmtUptime(sys[OID.sysUpTime]), uptimeTicks: num(sys[OID.sysUpTime]), counters64: use64,
+        ports: phys.length ? { up: phys.filter(i => i.oper === 'up').length, total: phys.length, enabled: phys.filter(i => i.admin === 'up').length } : null,
+        cisco: cisco ? { ...cisco, warnings: undefined } : null,
         interfaces: ifaces.slice(0, 64).map(i => ({ label: i.label, name: i.name, alias: i.alias, oper: i.oper, required: !!i.required,
-          inBps: i.inBps == null ? null : Math.round(i.inBps), outBps: i.outBps == null ? null : Math.round(i.outBps) })) },
+          inBps: i.inBps == null ? null : Math.round(i.inBps), outBps: i.outBps == null ? null : Math.round(i.outBps),
+          errors: i.errors || 0 })) },
     };
   } catch (e) {
     // SNMP silent: is the device at least answering ping?
@@ -245,10 +298,98 @@ async function checkSnmp(c, key) {
   }
 }
 
+// Cisco health: CPU, memory, environment, PoE, chassis model / serial / software, WLC access points.
+// Limits (config, per check or in the inventory profile): cpuWarn (80 %), memWarn (90 %), poeWarn (90 %), minAps.
+async function ciscoDetail(sess, c) {
+  const lim = (c.timeoutMs || 3000) * 2;
+  const W = (oid) => snmpWalk(sess, oid, lim);
+  const [cpu5, cpu1, memU, memF, memN, hcU, hcF, hcN, tD, tV, tS, fD, fS, pD, pS, poeP, poeU, eC, eM, eSn, eSw, aps] = await Promise.all([
+    W(CISCO.cpu5min), W(CISCO.cpu1min), W(CISCO.memUsed), W(CISCO.memFree), W(CISCO.memName), W(CISCO.hcMemUsed), W(CISCO.hcMemFree),
+    W(CISCO.hcMemName), W(CISCO.tempDescr), W(CISCO.tempValue), W(CISCO.tempState), W(CISCO.fanDescr), W(CISCO.fanState),
+    W(CISCO.psuDescr), W(CISCO.psuState), W(CISCO.poePower), W(CISCO.poeUsed), W(CISCO.entClass), W(CISCO.entModel), W(CISCO.entSerial),
+    W(CISCO.entSw), c.wlc === false ? {} : W(CISCO.apName)]);
+  let sysExt = {};
+  try { sysExt = await snmpGet(sess, [CISCO.sysCpu, CISCO.sysMem]); } catch { sysExt = {}; }
+  const vals = (o) => Object.values(o).map(num).filter(v => v != null && Number.isFinite(v));
+  const warnings = [];
+
+  // CPU: the busiest CPU (stacks / dual-supervisor have one row each).
+  const cpus = vals(cpu5).length ? vals(cpu5) : vals(cpu1);
+  let cpu = cpus.length ? Math.max(...cpus) : num(sysExt[CISCO.sysCpu]);
+  if (cpu != null && !Number.isFinite(cpu)) cpu = null;
+  // Memory: the Processor pool (old MIB, then IOS-XE's enhanced MIB), else NX-OS %.
+  const pool = (used, free, names) => {
+    const idx = Object.keys(used).find(i => /processor|system|dram|heap/i.test(text(names[i]))) || Object.keys(used)[0];
+    if (idx == null) return null;
+    const u = num(used[idx]), f = num(free[idx]);
+    return u != null && f != null && u + f > 0 ? Math.round((u / (u + f)) * 100) : null;
+  };
+  let memPct = pool(memU, memF, memN);
+  if (memPct == null) memPct = pool(hcU, hcF, hcN);
+  if (memPct == null && num(sysExt[CISCO.sysMem]) != null) memPct = num(sysExt[CISCO.sysMem]);
+  if (cpu != null && cpu >= (c.cpuWarn || 80)) warnings.push(`CPU high (${cpu}%)`);
+  if (memPct != null && memPct >= (c.memWarn || 90)) warnings.push(`memory high (${memPct}%)`);
+
+  // Environment: temperatures, fans, power supplies — anything not "normal" (and present) is a warning.
+  const env = (descr, state, value) => Object.keys(state).map(i => ({ name: text(descr[i]) || `#${i}`, state: ENV_STATE[num(state[i])] || String(num(state[i])),
+    ...(value ? { value: num(value[i]) } : {}) })).filter(e => e.state !== 'not present').slice(0, 16);
+  const temps = env(tD, tS, tV), fans = env(fD, fS), psus = env(pD, pS);
+  const bad = (list, what) => { const b = list.filter(e => e.state !== 'normal'); if (b.length) warnings.push(`${what} ${b[0].state}${b.length > 1 ? ` (${b.length})` : ''}`); };
+  bad(temps, 'temperature'); bad(fans, 'fan'); bad(psus, 'power supply');
+
+  // PoE: budget and use per switch (stack member).
+  const poe = Object.keys(poeP).map(i => ({ unit: Number(i), power: num(poeP[i]), used: num(poeU[i]) })).filter(p => p.power > 0);
+  const poeHigh = poe.find(p => p.used != null && (p.used / p.power) * 100 >= (c.poeWarn || 90));
+  if (poeHigh) warnings.push(`PoE ${poeHigh.used}/${poeHigh.power} W`);
+
+  // Chassis (class 3): model, serial, software. Stacks have one chassis per member.
+  const chassis = Object.keys(eC).filter(i => num(eC[i]) === 3)
+    .map(i => ({ model: text(eM[i]), serial: text(eSn[i]), software: text(eSw[i]) })).filter(x => x.model || x.serial).slice(0, 8);
+
+  const apCount = Object.keys(aps).length;
+  if (c.minAps && apCount < c.minAps) warnings.push(`${apCount} of ${c.minAps} access points joined`);
+  return { cpu, memPct, temps, fans, psus, poe, chassis, aps: apCount || null, warnings };
+}
+
+// ── Devices from Server Inventory (inventory targets) ───────────────────────
+// Asked again every `inventory.refreshMinutes` (10); the last answer is kept in targets-cache.json, so a restart while
+// the internet is down still checks the same devices.
+const cachePath = path.join(path.dirname(cfgPath), 'targets-cache.json');
+let invTargets = null, invFetchedAt = 0;
+async function inventoryChecks(cfg) {
+  const inv = cfg.inventory;
+  if (!inv || inv.enabled === false) return [];
+  const every = Math.max(2, Number(inv.refreshMinutes) || 10) * 60000;
+  if (!invTargets || Date.now() - invFetchedAt > every) {
+    try {
+      const res = await fetch(cfg.server.replace(/\/+$/, '') + '/api/health/targets', {
+        headers: { Authorization: 'Bearer ' + cfg.key, 'User-Agent': 'HayatHealthCollector/' + VERSION }, signal: AbortSignal.timeout(20000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const list = (await res.json()).targets || [];
+      if (!invTargets || JSON.stringify(list) !== JSON.stringify(invTargets)) log(`Server Inventory: ${list.length} device(s) to monitor`);
+      invTargets = list; invFetchedAt = Date.now();
+      try { fs.writeFileSync(cachePath, JSON.stringify(list)); } catch { /* read-only folder: fine */ }
+    } catch (e) {
+      if (!invTargets) { try { invTargets = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch { invTargets = []; } }
+      invFetchedAt = Date.now() - every + 60000;   // try again in a minute
+      log('could not get the device list from the website:', e.message, `(using ${invTargets.length} known device(s))`);
+    }
+  }
+  const profiles = inv.profiles || {};
+  return invTargets.map(t => {
+    const p = (t.profile && profiles[t.profile]) || inv.snmp || {};
+    return { ...p, name: t.name + (t.location ? ` (${t.location})` : ''), type: 'snmp', host: t.host, server_id: t.server_id,
+      vendor: t.vendor, _key: `inv:${t.server_id}`, _noProfile: !!t.profile && !profiles[t.profile] ? t.profile : '' };
+  });
+}
+
 // ── run one round ─────────────────────────────────────────────────────────────
 async function runCheck(c) {
   const key = keyOf(c);
-  const base = { key, name: c.name || key, kind: c.type, target: c.url || [c.host, c.port].filter(Boolean).join(':') };
+  const base = { key, name: c.name || key, kind: c.type, target: c.url || [c.host, c.port].filter(Boolean).join(':'),
+    ...(c.server_id ? { server_id: c.server_id } : {}) };
+  if (c._noProfile) return { ...base, status: 'unknown', summary: `SNMP profile "${c._noProfile}" is not in config.json (inventory.profiles)` };
+  if (c.server_id && String(c.version || '2c') !== '3' && !c.community) return { ...base, status: 'unknown', summary: 'No SNMP community in config.json (inventory.snmp)' };
   try {
     let r;
     if (c.type === 'snmp') r = await checkSnmp(c, key);
@@ -280,8 +421,9 @@ async function send(cfg, checks) {
 // (every round with --once / --dry-run), plus an hourly "still running" line.
 const lastStatus = new Map();
 let rounds = 0, sendFailing = false;
+const allChecks = async (cfg) => [...cfg.checks, ...await inventoryChecks(cfg)];
 async function round(cfg, verbose) {
-  const results = await Promise.all(cfg.checks.map(runCheck));
+  const results = await Promise.all((await allChecks(cfg)).map(runCheck));
   for (const r of results) {
     if (verbose || lastStatus.get(r.key) !== r.status) log(`${r.status.toUpperCase().padEnd(7)} ${r.name} — ${r.summary}`);
     lastStatus.set(r.key, r.status);
@@ -301,7 +443,8 @@ async function round(cfg, verbose) {
   log(`Hayat System Health collector ${VERSION} — ${cfg.checks.length} check(s), every ${cfg.intervalSeconds}s → ${cfg.server}`);
   if (flag('--once') || flag('--dry-run')) {
     // SNMP traffic rates need two samples — take a second one shortly after the first.
-    if (cfg.checks.some(c => c.type === 'snmp')) { await Promise.all(cfg.checks.filter(c => c.type === 'snmp').map(runCheck)); await new Promise(r => setTimeout(r, 5000)); }
+    const snmpChecks = (await allChecks(cfg)).filter(c => c.type === 'snmp');
+    if (snmpChecks.length) { await Promise.all(snmpChecks.map(runCheck)); await new Promise(r => setTimeout(r, 5000)); }
     await round(cfg, true);
     return;
   }

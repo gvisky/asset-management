@@ -18,5 +18,12 @@
     },
     { "name": "Router web page", "type": "http", "url": "https://192.168.3.1/", "slowMs": 3000 },
     { "name": "Internet (Google DNS)", "type": "ping", "host": "8.8.8.8", "slowMs": 150 }
-  ]
+  ],
+  "inventory": {
+    "snmp": { "version": "2c", "community": "CHANGE_ME_read_only_community" },
+    "profiles": {
+      "v3": { "version": "3", "user": "monitor", "authProtocol": "sha", "authKey": "CHANGE_ME", "privProtocol": "aes", "privKey": "CHANGE_ME" },
+      "wlc": { "version": "2c", "community": "CHANGE_ME_read_only_community", "minAps": 0 }
+    }
+  }
 }

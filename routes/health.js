@@ -5,9 +5,16 @@
    (SNMP / ping / HTTP) and PUSHES the results here with its own secret key:
 
      POST /api/health/ingest          Authorization: Bearer hc_…   (collector)
+     GET  /api/health/targets         Authorization: Bearer hc_…   (collector) the Server Inventory devices it monitors
      GET  /api/health                 status for the System Health page (team IT)
      POST /api/health/collectors      create a collector key (IT admin; the key is shown once)
      POST /api/health/collectors/:id/revoke · DELETE /api/health/collectors/:id   (IT admin)
+     GET  /api/health/collectors/:id/devices    Server Inventory network devices it could monitor (IT)
+     PUT  /api/health/collectors/:id/targets    { targets: [{ server_id, profile }] } — what it monitors (IT admin)
+
+   Monitoring from Server Inventory: IT ticks network devices (Cisco switches, routers, WLC …) with an IP address for a
+   collector; the collector fetches that list every few minutes and checks each one by SNMP (Cisco: CPU, memory,
+   temperature / fans / power supplies, PoE, model / serial / IOS version). SNMP passwords stay on the collector PC.
 
    Only the latest status per check is stored (+ a short list of status changes). */
 
@@ -18,6 +25,7 @@ const { getUserFromRequest, isITAdmin } = require('../middleware/auth');
 const { newToken, hashToken } = require('../db/auth-utils');
 const { inScope, scopeList } = require('../lib/scope');
 const { normCountry } = require('../lib/countries');
+const NETT = require('../lib/net-team');
 
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 const STATUSES = ['up', 'warn', 'down', 'unknown'];
@@ -28,11 +36,35 @@ const KEEP_EVENTS = 3000;
 const str = (v, max = 200) => String(v == null ? '' : v).trim().slice(0, max);
 
 // ── Collector push (no user session — the collector key is the login) ─────────
-router.post('/ingest', wrap(async (req, res) => {
+async function collectorOf(req, res) {
   const m = String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/i);
-  if (!m) return res.status(401).json({ error: 'Missing collector key' });
+  if (!m) { res.status(401).json({ error: 'Missing collector key' }); return null; }
   const col = await get('SELECT * FROM health_collectors WHERE token_hash = ?', [hashToken(m[1])]);
-  if (!col || col.revoked) return res.status(401).json({ error: 'Unknown or revoked collector key' });
+  if (!col || col.revoked) { res.status(401).json({ error: 'Unknown or revoked collector key' }); return null; }
+  return col;
+}
+
+// The Server Inventory devices this collector monitors (deleted / no IP / not Active are left out).
+const TARGET_SQL = `SELECT t.server_id, t.profile, s.hostname, s.brand_model, s.producer, s.category, s.ip_address, s.serial_no,
+       s.location, s.country, s.status, (SELECT MAX(n.mgmt_ip) FROM net_devices n WHERE n.server_id = s.id AND COALESCE(n.mgmt_ip, '') <> '') AS map_ip
+  FROM health_targets t JOIN servers s ON s.id = t.server_id
+  WHERE t.collector_id = ? AND s.deleted_at IS NULL`;
+const ipOf = (v) => (String(v || '').match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/) || [''])[0];   // "10.1.2.3 (mgmt)" → 10.1.2.3
+// The record's IP address, else the management IP of its device on the Network map.
+const devIp = (s) => ipOf(s.ip_address) || ipOf(s.map_ip);
+const vendorOf = (s) => (/cisco|nexus|catalyst|\bisr\b|\bair-|c9[0-9]{3}|ws-c|n[0-9]k/i.test(`${s.producer} ${s.brand_model}`) ? 'cisco' : '');
+const deviceName = (s) => s.hostname || s.brand_model || `Device ${s.server_id || s.id}`;
+
+router.get('/targets', wrap(async (req, res) => {
+  const col = await collectorOf(req, res); if (!col) return;
+  const rows = (await all(TARGET_SQL, [col.id])).filter(s => s.status === 'Active' && devIp(s));
+  res.json({ targets: rows.map(s => ({ server_id: s.server_id, name: deviceName(s), host: devIp(s), profile: s.profile || '',
+    vendor: vendorOf(s), model: s.brand_model || '', category: s.category || '', serial: s.serial_no || '', location: s.location || '' })) });
+}));
+
+router.post('/ingest', wrap(async (req, res) => {
+  const col = await collectorOf(req, res); if (!col) return;
+  const mine = new Set((await all('SELECT server_id FROM health_targets WHERE collector_id = ?', [col.id])).map(t => t.server_id));
 
   const b = req.body || {};
   const checks = Array.isArray(b.checks) ? b.checks.slice(0, MAX_CHECKS) : [];
@@ -48,17 +80,18 @@ router.post('/ingest', wrap(async (req, res) => {
     try { detail = c.detail ? JSON.stringify(c.detail) : ''; } catch { detail = ''; }
     if (detail.length > MAX_DETAIL) detail = '';
     const latency = Number.isFinite(Number(c.latency_ms)) ? Math.round(Number(c.latency_ms)) : null;
-    const row = [str(c.name) || key, str(c.kind, 20), str(c.target), status, str(c.summary, 300), latency, detail];
+    const sid = mine.has(Number(c.server_id)) ? Number(c.server_id) : null;   // only a device this collector was given
+    const row = [str(c.name) || key, str(c.kind, 20), str(c.target), status, str(c.summary, 300), latency, detail, sid];
     const old = existing.get(key);
     if (old) {
-      stmts.push({ sql: `UPDATE health_checks SET name = ?, kind = ?, target = ?, status = ?, summary = ?, latency_ms = ?, detail = ?,
+      stmts.push({ sql: `UPDATE health_checks SET name = ?, kind = ?, target = ?, status = ?, summary = ?, latency_ms = ?, detail = ?, server_id = ?,
                            status_since = CASE WHEN status = ? THEN status_since ELSE ? END, last_seen_at = ?
                          WHERE collector_id = ? AND check_key = ?`,
                    args: [...row, status, now, now, col.id, key] });
       if (old.status !== status) changes.push({ key, name: row[0], from: old.status, to: status, summary: row[4] });
     } else {
       stmts.push({ sql: `INSERT INTO health_checks (collector_id, check_key, name, kind, target, status, summary, latency_ms, detail,
-                           status_since, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           server_id, status_since, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                          ON CONFLICT (collector_id, check_key) DO NOTHING`,
                    args: [col.id, key, ...row, now, now] });
       changes.push({ key, name: row[0], from: 'new', to: status, summary: row[4] });
@@ -140,8 +173,17 @@ router.get('/', wrap(async (req, res) => {
       return { ...c, detail, stale, shown_status: stale ? 'stale' : c.status };
     });
   const events = (await all('SELECT * FROM health_events ORDER BY id DESC LIMIT 1000')).filter(e => ids.has(e.collector_id)).slice(0, 60);
+  // Checks of Server Inventory devices: the record as the inventory has it (to compare model / serial with what SNMP reads).
+  const sids = [...new Set(checks.map(c => c.server_id).filter(Boolean))];
+  if (sids.length) {
+    const recs = new Map((await all(`SELECT id, hostname, brand_model, serial_no, category, location, ip_address FROM servers WHERE id IN (${sids.map(() => '?').join(',')})`, sids))
+      .map(r => [r.id, r]));
+    for (const c of checks) if (c.server_id) c.server = recs.get(c.server_id) || null;
+  }
+  const targets = await all('SELECT collector_id, COUNT(*) AS n FROM health_targets GROUP BY collector_id');
+  const tCount = new Map(targets.map(t => [t.collector_id, t.n]));
   res.json({
-    collectors: collectors.map(c => ({ ...c, online: !c.revoked && c.age_s != null && c.age_s <= STALE_SECONDS })),
+    collectors: collectors.map(c => ({ ...c, targets: tCount.get(c.id) || 0, online: !c.revoked && c.age_s != null && c.age_s <= STALE_SECONDS })),
     checks, events, staleSeconds: STALE_SECONDS, canManage: isITAdmin(req.user),
   });
 }));
@@ -177,10 +219,69 @@ router.delete('/collectors/:id', itAdminOnly, wrap(async (req, res) => {
   await batch([
     { sql: 'DELETE FROM health_checks WHERE collector_id = ?', args: [c.id] },
     { sql: 'DELETE FROM health_events WHERE collector_id = ?', args: [c.id] },
+    { sql: 'DELETE FROM health_targets WHERE collector_id = ?', args: [c.id] },
     { sql: 'DELETE FROM health_collectors WHERE id = ?', args: [c.id] },
   ]);
   await audit(req.user, 'HEALTH', null, `Deleted System Health collector "${c.name}" and its checks`);
   res.json({ ok: true });
+}));
+
+// ── Devices from Server Inventory ─────────────────────────────────────────────
+// GET /api/health/collectors/:id/devices → { collector, devices: [{ id, name, model, producer, category, ip, location,
+//   it_ot, vendor, picked, no_ip, profile, check }] } — Active network devices (and anything made by Cisco) of the
+//   collector's country; the ones already monitored first. IP = the record's IP address, else its Network map device's
+//   management IP; a device with neither is listed but can't be picked.
+router.get('/collectors/:id/devices', wrap(async (req, res) => {
+  const c = await get('SELECT * FROM health_collectors WHERE id = ?', [req.params.id]);
+  if (!c) return res.status(404).json({ error: 'Collector not found' });
+  if (collectorNotYours(req, c)) return res.status(403).json({ error: 'Not in your region' });
+  const picked = new Map((await all('SELECT server_id, profile FROM health_targets WHERE collector_id = ?', [c.id])).map(t => [t.server_id, t]));
+  const checks = new Map((await all('SELECT server_id, status, summary FROM health_checks WHERE collector_id = ? AND server_id IS NOT NULL', [c.id]))
+    .map(k => [k.server_id, k]));
+  const rows = (await all(`SELECT s.id, s.hostname, s.brand_model, s.producer, s.category, s.ip_address, s.location, s.country, s.status, s.it_ot,
+         s.serial_no, (SELECT MAX(n.mgmt_ip) FROM net_devices n WHERE n.server_id = s.id AND COALESCE(n.mgmt_ip, '') <> '') AS map_ip
+      FROM servers s WHERE s.deleted_at IS NULL ORDER BY s.country, s.location, s.hostname`))
+    .filter(s => picked.has(s.id) || (s.status === 'Active' && (NETT.isNetCategory(s.category) || vendorOf(s))
+      && (!c.country || normCountry(s.country) === normCountry(c.country)) && (s.country ? inScope(req, s.country) : true)));
+  res.json({
+    collector: { id: c.id, name: c.name, site: c.site, country: c.country },
+    devices: rows.map(s => ({ id: s.id, name: deviceName(s), model: s.brand_model || '', producer: s.producer || '', category: s.category || '',
+      ip: devIp(s), ip_from_map: !ipOf(s.ip_address) && !!ipOf(s.map_ip), location: s.location || '', it_ot: s.it_ot || '', serial: s.serial_no || '', status: s.status,
+      vendor: vendorOf(s), picked: picked.has(s.id), no_ip: !devIp(s), profile: (picked.get(s.id) || {}).profile || '', check: checks.get(s.id) || null }))
+      .sort((a, b) => (b.picked - a.picked) || (a.no_ip - b.no_ip) || (b.vendor === 'cisco') - (a.vendor === 'cisco') || a.name.localeCompare(b.name)),
+  });
+}));
+
+// PUT /api/health/collectors/:id/targets { targets: [{ server_id, profile }] } — replaces the list. Devices taken off the
+// list lose their check card (and its history) on this collector.
+router.put('/collectors/:id/targets', itAdminOnly, wrap(async (req, res) => {
+  const c = await get('SELECT * FROM health_collectors WHERE id = ?', [req.params.id]);
+  if (!c) return res.status(404).json({ error: 'Collector not found' });
+  if (collectorNotYours(req, c)) return res.status(403).json({ error: 'Not in your region' });
+  const list = Array.isArray((req.body || {}).targets) ? req.body.targets.slice(0, MAX_CHECKS) : [];
+  const want = new Map();
+  for (const t of list) {
+    const id = Number(t && t.server_id);
+    if (Number.isInteger(id) && id > 0) want.set(id, str(t.profile, 40).replace(/[^\w.-]/g, ''));
+  }
+  const ids = [...want.keys()];
+  const found = ids.length ? await all(`SELECT s.id, s.country, s.ip_address, (SELECT MAX(n.mgmt_ip) FROM net_devices n WHERE n.server_id = s.id AND COALESCE(n.mgmt_ip, '') <> '') AS map_ip FROM servers s WHERE s.deleted_at IS NULL AND s.id IN (${ids.map(() => '?').join(',')})`, ids) : [];
+  if (found.length !== ids.length) return res.status(400).json({ error: 'A device was not found in Server Inventory (deleted?) — reload and try again' });
+  if (found.some(s => s.country && !inScope(req, s.country))) return res.status(403).json({ error: 'A device is not in your region' });
+  const noIp = found.filter(s => !devIp(s));
+  if (noIp.length) return res.status(400).json({ error: `${noIp.length} device(s) have no IP address — add it in Server Inventory first` });
+  const before = await all('SELECT server_id FROM health_targets WHERE collector_id = ?', [c.id]);
+  const gone = before.map(t => t.server_id).filter(id => !want.has(id));
+  const stmts = [
+    { sql: 'DELETE FROM health_targets WHERE collector_id = ?', args: [c.id] },
+    ...ids.map(id => ({ sql: 'INSERT INTO health_targets (collector_id, server_id, profile, added_by) VALUES (?, ?, ?, ?)',
+      args: [c.id, id, want.get(id), req.user.username] })),
+    ...gone.map(id => ({ sql: 'DELETE FROM health_checks WHERE collector_id = ? AND server_id = ?', args: [c.id, id] })),
+  ];
+  await batch(stmts);
+  const added = ids.filter(id => !before.some(t => t.server_id === id)).length;
+  await audit(req.user, 'HEALTH', null, `Monitoring "${c.name}": ${ids.length} Server Inventory device(s) by SNMP (${added} added, ${gone.length} removed)`);
+  res.json({ ok: true, targets: ids.length, added, removed: gone.length });
 }));
 
 module.exports = router;
