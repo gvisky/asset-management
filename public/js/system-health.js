@@ -67,7 +67,7 @@ function renderHealth() {
         <span class="text-sm ${col.online ? 'text-muted' : ''}" style="${col.online ? '' : 'color:#dc2626;font-weight:600'}">
           ${col.revoked ? 'collector revoked' : col.online ? `● collector online · ${hEsc(col.name)}` : `⚠ collector offline — last report ${ago(col.last_seen_at)}`}</span>
       </div>
-      ${checkGroups(mine).map(g => `<div class="hl-group">
+      ${checkGroups(mine, col).map(g => `<div class="hl-group">
         <div class="hl-group-h"><span>${g.icon} <b>${hEsc(g.title)}</b>${g.sub ? ` <span class="text-muted">· ${hEsc(g.sub)}</span>` : ''}</span>${groupCount(g.items)}</div>
         <div class="hl-grid">${g.items.map(checkCard).join('')}</div></div>`).join('')}
     </div>`;
@@ -96,15 +96,19 @@ function renderHealth() {
 }
 
 // A collector's checks in separate boxes, so the internet lines don't mix with the rest:
-//   🌐 Internet lines (one box per Network map site) · 🖧 Network devices (SNMP) · 🔎 Internet & web checks (ping / http / tcp).
-function checkGroups(list) {
+//   🌐 Internet lines (one box per site: Network map lines + config.json checks named "Internet line · … (site)") · 🖧 Network devices (SNMP) · 🔎 Internet & web checks (ping / http / tcp).
+function checkGroups(list, col) {
   const groups = [];
-  const lineSites = [...new Set(list.filter(c => c.net_device_id).map(c => (c.line && c.line.site) || ''))];
-  // Inside its box a line needs no "Internet line ·" / "(site)": just its name on the Network map.
+  // A line: a Network map ISP line, or a check from config.json named "Internet line · <name> (<site>)".
+  const isLine = (c) => !!c.net_device_id || /^Internet line · /.test(c.name || '');
+  const siteOf = (c) => (c.line && c.line.site) || ((String(c.name).match(/\(([^)]*)\)$/) || [])[1]) || (col && (col.site || col.name)) || '';
+  // Inside its box a line needs no "Internet line ·" / "(site)": just its name.
   const short = (c) => ({ ...c, name: c.line ? (c.line.alias || c.line.hostname) : c.name.replace(/^Internet line · /, '').replace(/ \([^)]*\)$/, '') });
-  for (const site of lineSites) groups.push({ icon: '🌐', title: 'Internet lines', sub: site, items: list.filter(c => c.net_device_id && ((c.line && c.line.site) || '') === site).map(short) });
-  groups.push({ icon: '🖧', title: 'Network devices', sub: 'SNMP', items: list.filter(c => !c.net_device_id && (c.kind === 'snmp' || c.server_id)) });
-  groups.push({ icon: '🔎', title: 'Internet & web checks', sub: '', items: list.filter(c => !c.net_device_id && !(c.kind === 'snmp' || c.server_id)) });
+  const lines = list.filter(isLine);
+  for (const site of [...new Set(lines.map(siteOf))]) groups.push({ icon: '🌐', title: 'Internet lines', sub: site, items: lines.filter(c => siteOf(c) === site).map(short) });
+  const rest = list.filter(c => !isLine(c));
+  groups.push({ icon: '🖧', title: 'Network devices', sub: 'SNMP', items: rest.filter(c => c.kind === 'snmp' || c.server_id) });
+  groups.push({ icon: '🔎', title: 'Internet & web checks', sub: '', items: rest.filter(c => !(c.kind === 'snmp' || c.server_id)) });
   return groups.filter(g => g.items.length);
 }
 // "3 up" or "1 down · 2 up" — the box's own summary.

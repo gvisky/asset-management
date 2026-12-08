@@ -175,6 +175,16 @@ Every minute each line gets **5 pings**:
 
 Limits can be changed in `config.json`: `"inventory": { "linePings": 5, "lineSlowMs": 150 }`.
 
+**A line that is not on the Network map** (e.g. the HCM office lease line) can be added in `config.json`. A check named
+`Internet line · <name> (<site>)` is shown in the website's 🌐 Internet lines box of that site:
+
+```json
+{ "name": "Internet line · HCM LEASE LINE (HCM office)", "type": "ping", "host": "<ISP gateway of that line>", "count": 5, "slowMs": 150 }
+```
+
+Don't ping the line's own public IP from a collector at the same office: your own router answers it from inside, so it
+can stay up while the line is down. Ping the ISP gateway of the line, or ping the public IP from a collector at another site.
+
 If all lines of the site go down at once, the collector can't report either. The page then shows the collector as
 **offline** and IT gets the "stopped reporting" alert, which means the whole site lost its internet.
 
