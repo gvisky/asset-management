@@ -29,7 +29,7 @@ const http = require('http');
 const https = require('https');
 const { execFile } = require('child_process');
 
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const cfgPath = args.includes('--config') ? args[args.indexOf('--config') + 1] : path.join(__dirname, 'config.json');
@@ -90,26 +90,47 @@ function checkTcp(c) {
 }
 
 // ── http(s) ──────────────────────────────────────────────────────────────────
-function checkHttp(c) {
+// Old router / NAS / camera admin pages often speak only old TLS (1.0 / 1.1, weak ciphers, legacy renegotiation), which
+// Node refuses by default (EPROTO). For a device page we don't verify (no "verifyTls"), a TLS failure is tried once more
+// accepting old TLS: we only want to know that the page answers. "legacyTls": true uses it from the start.
+const crypto = require('crypto');
+const LEGACY_TLS = { minVersion: 'TLSv1', ciphers: 'DEFAULT:@SECLEVEL=0',
+  secureOptions: (crypto.constants.SSL_OP_LEGACY_SERVER_CONNECT || 0) | (crypto.constants.SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION || 0) };
+const isTlsError = (e) => /^(EPROTO|ECONNRESET)$|^ERR_SSL_|^ERR_TLS_/.test(String(e && e.code || '')) || /ssl|tls|handshake/i.test(String(e && e.message || ''));
+
+function httpOnce(c, legacy) {
   const t0 = Date.now();
   const u = new URL(c.url);
   const mod = u.protocol === 'https:' ? https : http;
   return new Promise((resolve) => {
     // Internal devices usually have self-signed certificates → not verified unless "verifyTls": true.
-    const req = mod.request(u, { method: 'GET', timeout: c.timeoutMs || 8000, rejectUnauthorized: !!c.verifyTls,
-      headers: { 'User-Agent': 'HayatHealthCollector/' + VERSION } }, (res) => {
+    const opts = { method: 'GET', timeout: c.timeoutMs || 8000, rejectUnauthorized: !!c.verifyTls,
+      headers: { 'User-Agent': 'HayatHealthCollector/' + VERSION } };
+    if (legacy && u.protocol === 'https:') Object.assign(opts, LEGACY_TLS, { agent: false });
+    const req = mod.request(u, opts, (res) => {
       res.resume();
       const ms = Date.now() - t0;
       const okCodes = c.okStatus || [200, 201, 204, 301, 302, 303, 307, 308, 401, 403];
       const ok = okCodes.includes(res.statusCode);
       const slow = ok && c.slowMs && ms > c.slowMs;
       resolve({ status: !ok ? 'down' : slow ? 'warn' : 'up', latency_ms: ms,
-        summary: `HTTP ${res.statusCode} in ${ms} ms${slow ? ' (slow)' : ''}` });
+        summary: `HTTP ${res.statusCode} in ${ms} ms${slow ? ' (slow)' : ''}${legacy ? ' · old TLS' : ''}` });
     });
     req.on('timeout', () => { req.destroy(new Error('timeout')); });
-    req.on('error', (e) => resolve({ status: 'down', latency_ms: null, summary: `No answer (${e.code || e.message})` }));
+    req.on('error', (e) => resolve({ status: 'down', latency_ms: null, summary: `No answer (${e.code || e.message})`, _tls: isTlsError(e) }));
     req.end();
   });
+}
+
+async function checkHttp(c) {
+  const https1 = String(c.url || '').startsWith('https:');
+  let r = await httpOnce(c, https1 && !!c.legacyTls);
+  if (r._tls && https1 && !c.legacyTls && !c.verifyTls) {
+    const r2 = await httpOnce(c, true);
+    if (r2.status !== 'down' || !r2._tls) r = r2;
+  }
+  delete r._tls;
+  return r;
 }
 
 // ── snmp ─────────────────────────────────────────────────────────────────────
