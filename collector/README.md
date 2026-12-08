@@ -154,7 +154,31 @@ are counted ("ports up 40/52"), so describe the uplinks, servers and APs you car
 Inventory record. The list the collector got last is saved in `targets-cache.json`, so a restart while the internet is
 down still checks the same devices.
 
-## 6. What you see on the website
+## 6. Internet lines from the Network map (ping)
+
+The factory's ISP lines (leased line / FTTH routers) are already on the **Network map** with the role *ISP / external*
+and their IP addresses (IP address, Gateway, Device IP). To watch them:
+
+1. Monitoring → Collectors → **🌐 Internet lines** next to the collector inside that site.
+2. Tick each line and pick the **IP to ping**. The **ISP gateway** of the line is suggested (✓): it sits on the ISP's side,
+   so it only answers while the line itself works. The router's own LAN address only shows the box has power. If the map
+   has no good IP, choose *Other IP…* and type one.
+3. **Save.** The collector picks the list up within 10 minutes. Nothing to change in `config.json`.
+
+Every minute each line gets **5 pings**:
+
+| Result | Status |
+|---|---|
+| 5/5 replies, average ≤ 150 ms | 🟢 Up |
+| Some lost (packet loss) or average > 150 ms | 🟠 Warning |
+| No reply at all | 🔴 Down: IT gets an alert, and another one when the line is back |
+
+Limits can be changed in `config.json`: `"inventory": { "linePings": 5, "lineSlowMs": 150 }`.
+
+If all lines of the site go down at once, the collector can't report either. The page then shows the collector as
+**offline** and IT gets the "stopped reporting" alert, which means the whole site lost its internet.
+
+## 7. What you see on the website
 
 - **System Health** page: a tile per system (🟢 up, 🟠 warn, 🔴 down, ⚪ no data), grouped by
   collector / site, refreshing every 30 seconds. Router tiles list each interface with live ↓/↑ Mbps and up time.

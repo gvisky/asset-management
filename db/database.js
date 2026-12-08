@@ -1567,7 +1567,19 @@ async function migrate() {
       added_at     TEXT    DEFAULT (datetime('now')),
       UNIQUE (collector_id, server_id)
     );
+    -- Internet lines (Network map devices with role "ISP / external") each collector pings, with the IP picked for it
+    -- (usually the ISP gateway of that line).
+    CREATE TABLE IF NOT EXISTS health_lines (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      collector_id INTEGER NOT NULL,
+      device_id    INTEGER NOT NULL,
+      ip           TEXT    NOT NULL DEFAULT '',
+      added_by     TEXT    DEFAULT '',
+      added_at     TEXT    DEFAULT (datetime('now')),
+      UNIQUE (collector_id, device_id)
+    );
   `);
+  if (!ckcols.includes('net_device_id')) await backend.run('ALTER TABLE health_checks ADD COLUMN net_device_id INTEGER DEFAULT NULL');
 }
 
 // Create a notification for a given audience/country/scope.

@@ -708,7 +708,7 @@ const NM = (() => {
     }
     document.querySelectorAll('.nm-tools .nm-tabs button').forEach(b => { b.onclick = () => tab(b.dataset.v); });
     const qp = new URLSearchParams(location.search), want = qp.get('host'), dw = Number(qp.get('drawing')), rk = qp.get('rack');
-    load().then(async () => { const d = want && byHost.get(want.toUpperCase()); if (d) select(d.id); else fit();
+    load(qp.get('site')).then(async () => { const d = want && (byHost.get(want) || byHost.get(want.toUpperCase())); if (d) select(d.id); else fit();
       // A drawing in its own tab (from the Drawings tab): open it full screen.
       if (dw && self.NMPlans) { try { const list = await apiGet('/api/netmap/drawings?site=' + encodeURIComponent(D.site) + (D.view === 'ot' ? '&view=ot' : ''));
         if (NMPlans.open(dw, list, qp.get('pin') || undefined)) NMPlans.solo(true); } catch { /* stays on the map */ } }
