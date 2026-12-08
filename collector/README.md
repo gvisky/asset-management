@@ -87,6 +87,8 @@ website never connects into the office network.
   backup lines (like the 4G USB WAN) so they're shown but don't raise an alert.
 - **`slowMs`**: answering but slower than this turns it amber.
 - **`http`**: internal self-signed certificates are accepted. Add `"verifyTls": true` to check the certificate.
+  Old admin pages (DrayTek, NAS, cameras) that only speak old TLS are retried with old TLS allowed, and the summary
+  says "old TLS". Add `"legacyTls": true` to use it from the start.
   401 / 403 count as "up" (the page answers, it just wants a login).
 - **SNMPv3** example:
   `{ "type": "snmp", "host": "192.168.3.1", "version": "3", "user": "monitor", "authProtocol": "sha", "authKey": "…", "privProtocol": "aes", "privKey": "…" }`
