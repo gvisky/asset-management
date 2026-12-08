@@ -9,7 +9,13 @@ function jsArg(v) { return htmlEsc(JSON.stringify(String(v == null ? '' : v))); 
 
 // Toast notifications
 function showToast(message, type = 'success') {
-  const container = document.getElementById('toast-container');
+  // A page without the container still shows the message (and the code after showToast keeps running).
+  let container = document.getElementById('toast-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.className = 'toast-container'; container.id = 'toast-container';
+    document.body.appendChild(container);
+  }
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
   toast.textContent = message;
