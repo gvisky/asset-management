@@ -67,9 +67,7 @@ function renderHealth() {
         <span class="text-sm ${col.online ? 'text-muted' : ''}" style="${col.online ? '' : 'color:#dc2626;font-weight:600'}">
           ${col.revoked ? 'collector revoked' : col.online ? `● collector online · ${hEsc(col.name)}` : `⚠ collector offline — last report ${ago(col.last_seen_at)}`}</span>
       </div>
-      ${checkGroups(mine, col).map(g => `<div class="hl-group">
-        <div class="hl-group-h"><span>${g.icon} <b>${hEsc(g.title)}</b>${g.sub ? ` <span class="text-muted">· ${hEsc(g.sub)}</span>` : ''}</span>${groupCount(g.items)}</div>
-        <div class="hl-grid">${g.items.map(checkCard).join('')}</div></div>`).join('')}
+      ${checkGroups(mine, col).map(g => (Array.isArray(g) ? `<div class="hl-row">${g.map(groupBox).join('')}</div>` : groupBox(g))).join('')}
     </div>`;
   }).join('');
 
@@ -97,6 +95,14 @@ function renderHealth() {
 
 // A collector's checks in separate boxes, so the internet lines don't mix with the rest:
 //   🌐 Internet lines (one box per site: Network map lines + config.json checks named "Internet line · … (site)") · 🖧 Network devices (SNMP) · 🔎 Internet & web checks (ping / http / tcp).
+function groupBox(g) {
+  return `<div class="hl-group" style="--n:${g.items.length}">
+    <div class="hl-group-h"><span>${g.icon} <b>${hEsc(g.title)}</b>${g.sub ? ` <span class="text-muted">· ${hEsc(g.sub)}</span>` : ''}</span>${groupCount(g.items)}</div>
+    <div class="hl-grid">${g.items.map(checkCard).join('')}</div></div>`;
+}
+
+// Boxes in order: internet lines of other sites (the factory …); then, side by side, this office's network devices and
+// its own internet lines (all in the same office); then internet & web checks. An array = boxes on one row.
 function checkGroups(list, col) {
   const groups = [];
   // A line: a Network map ISP line, or a check from config.json named "Internet line · <name> (<site>)".
@@ -105,11 +111,17 @@ function checkGroups(list, col) {
   // Inside its box a line needs no "Internet line ·" / "(site)": just its name.
   const short = (c) => ({ ...c, name: c.line ? (c.line.alias || c.line.hostname) : c.name.replace(/^Internet line · /, '').replace(/ \([^)]*\)$/, '') });
   const lines = list.filter(isLine);
-  for (const site of [...new Set(lines.map(siteOf))]) groups.push({ icon: '🌐', title: 'Internet lines', sub: site, items: lines.filter(c => siteOf(c) === site).map(short) });
+  const here = String((col && (col.site || col.name)) || '').trim().toLowerCase();
+  const lineBox = (site) => ({ icon: '🌐', title: 'Internet lines', sub: site, items: lines.filter(c => siteOf(c) === site).map(short) });
+  const sites = [...new Set(lines.map(siteOf))];
+  const ownSite = sites.find(x => here && x.trim().toLowerCase() === here);
+  for (const site of sites) if (site !== ownSite) groups.push(lineBox(site));
   const rest = list.filter(c => !isLine(c));
-  groups.push({ icon: '🖧', title: 'Network devices', sub: 'SNMP', items: rest.filter(c => c.kind === 'snmp' || c.server_id) });
+  const row = [{ icon: '🖧', title: 'Network devices', sub: 'SNMP', items: rest.filter(c => c.kind === 'snmp' || c.server_id) },
+    ownSite != null ? lineBox(ownSite) : { items: [] }].filter(g => g.items.length);
+  if (row.length) groups.push(row.length > 1 ? row : row[0]);
   groups.push({ icon: '🔎', title: 'Internet & web checks', sub: '', items: rest.filter(c => !(c.kind === 'snmp' || c.server_id)) });
-  return groups.filter(g => g.items.length);
+  return groups.filter(g => Array.isArray(g) || g.items.length);
 }
 // "3 up" or "1 down · 2 up" — the box's own summary.
 function groupCount(items) {
