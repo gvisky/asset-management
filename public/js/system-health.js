@@ -67,7 +67,9 @@ function renderHealth() {
         <span class="text-sm ${col.online ? 'text-muted' : ''}" style="${col.online ? '' : 'color:#dc2626;font-weight:600'}">
           ${col.revoked ? 'collector revoked' : col.online ? `● collector online · ${hEsc(col.name)}` : `⚠ collector offline — last report ${ago(col.last_seen_at)}`}</span>
       </div>
-      <div class="hl-grid">${mine.map(checkCard).join('')}</div>
+      ${checkGroups(mine).map(g => `<div class="hl-group">
+        <div class="hl-group-h"><span>${g.icon} <b>${hEsc(g.title)}</b>${g.sub ? ` <span class="text-muted">· ${hEsc(g.sub)}</span>` : ''}</span>${groupCount(g.items)}</div>
+        <div class="hl-grid">${g.items.map(checkCard).join('')}</div></div>`).join('')}
     </div>`;
   }).join('');
 
@@ -91,6 +93,26 @@ function renderHealth() {
         ${canManage ? `${c.revoked ? '' : `<button class="btn btn-ghost btn-sm" onclick="revokeCollector(${c.id}, ${jsArg(c.name)})">Revoke key</button>`}
         <button class="btn btn-ghost btn-sm" onclick="deleteCollector(${c.id}, ${jsArg(c.name)})">Delete</button>` : ''}</td></tr>`).join('')
     : `<tr><td colspan="5" class="empty-state">No collectors yet${canManage ? ' — click ➕ Add collector.' : '.'}</td></tr>`;
+}
+
+// A collector's checks in separate boxes, so the internet lines don't mix with the rest:
+//   🌐 Internet lines (one box per Network map site) · 🖧 Network devices (SNMP) · 🔎 Internet & web checks (ping / http / tcp).
+function checkGroups(list) {
+  const groups = [];
+  const lineSites = [...new Set(list.filter(c => c.net_device_id).map(c => (c.line && c.line.site) || ''))];
+  // Inside its box a line needs no "Internet line ·" / "(site)": just its name on the Network map.
+  const short = (c) => ({ ...c, name: c.line ? (c.line.alias || c.line.hostname) : c.name.replace(/^Internet line · /, '').replace(/ \([^)]*\)$/, '') });
+  for (const site of lineSites) groups.push({ icon: '🌐', title: 'Internet lines', sub: site, items: list.filter(c => c.net_device_id && ((c.line && c.line.site) || '') === site).map(short) });
+  groups.push({ icon: '🖧', title: 'Network devices', sub: 'SNMP', items: list.filter(c => !c.net_device_id && (c.kind === 'snmp' || c.server_id)) });
+  groups.push({ icon: '🔎', title: 'Internet & web checks', sub: '', items: list.filter(c => !c.net_device_id && !(c.kind === 'snmp' || c.server_id)) });
+  return groups.filter(g => g.items.length);
+}
+// "3 up" or "1 down · 2 up" — the box's own summary.
+function groupCount(items) {
+  const n = (st) => items.filter(c => c.shown_status === st).length;
+  const parts = [['down', '#dc2626', 'down'], ['warn', '#d97706', 'warning'], ['stale', '#9ca3af', 'no data'], ['unknown', '#9ca3af', 'unknown'], ['up', '#16a34a', 'up']]
+    .filter(([st]) => n(st)).map(([st, c, l]) => `<span style="color:${c};font-weight:600">${n(st)} ${l}</span>`);
+  return `<span class="text-sm">${parts.join(' · ')}</span>`;
 }
 
 function checkCard(ch) {
