@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Monitoring — Hayat IT</title>
-  <link rel="stylesheet" href="/css/style.css?v=20261204f">
+  <link rel="stylesheet" href="/css/style.css?v=20261208a">
 </head>
 <body>
 
@@ -68,6 +68,8 @@
           <li>Click <b>➕ Add collector</b> (IT admin) and copy the key.</li>
           <li>On the office PC: install Node.js LTS, copy the <code>collector</code> folder from the project, put the key in <code>config.json</code>,
             run <code>npm install</code> and <code>node collector.js --once</code>, then <code>install-windows.ps1</code>. Full steps: <code>collector/README.md</code>.</li>
+          <li>Network devices already in <b>Server Inventory</b> (Cisco switches, routers, WLC …): click <b>🖧 Devices</b> next to the collector and tick them —
+            put their SNMP settings in the collector's <code>config.json</code> (<code>"inventory"</code>).</li>
         </ol>
       </div>
     </div>
@@ -116,6 +118,6 @@
 <script src="/js/auth.js?v=20261124a"></script>
 <script src="/js/app.js?v=20261201b"></script>
 <script src="/js/alerts.js?v=20261123s"></script>
-<script src="/js/system-health.js"></script>
+<script src="/js/system-health.js?v=20261208a"></script>
 </body>
 </html>

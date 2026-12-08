@@ -1552,6 +1552,22 @@ async function migrate() {
   `);
   const hcols = (await backend.all('PRAGMA table_info(health_collectors)')).map(c => c.name);
   if (!hcols.includes('offline_notified')) await backend.run('ALTER TABLE health_collectors ADD COLUMN offline_notified INTEGER NOT NULL DEFAULT 0');
+  // A check that comes from a Server Inventory device (auto-monitored network devices, e.g. Cisco switches) keeps its record id.
+  const ckcols = (await backend.all('PRAGMA table_info(health_checks)')).map(c => c.name);
+  if (!ckcols.includes('server_id')) await backend.run('ALTER TABLE health_checks ADD COLUMN server_id INTEGER DEFAULT NULL');
+  // Server Inventory devices each collector monitors by SNMP (picked by IT on the Monitoring page). The SNMP
+  // passwords never come here: "profile" names a set of SNMP settings kept in the collector's own config.json.
+  await backend.script(`
+    CREATE TABLE IF NOT EXISTS health_targets (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      collector_id INTEGER NOT NULL,
+      server_id    INTEGER NOT NULL,
+      profile      TEXT    DEFAULT '',
+      added_by     TEXT    DEFAULT '',
+      added_at     TEXT    DEFAULT (datetime('now')),
+      UNIQUE (collector_id, server_id)
+    );
+  `);
 }
 
 // Create a notification for a given audience/country/scope.

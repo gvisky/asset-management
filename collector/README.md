@@ -91,7 +91,68 @@ website never connects into the office network.
 - **SNMPv3** example:
   `{ "type": "snmp", "host": "192.168.3.1", "version": "3", "user": "monitor", "authProtocol": "sha", "authKey": "…", "privProtocol": "aes", "privKey": "…" }`
 
-## 5. What you see on the website
+## 5. Cisco devices from Server Inventory (no list to type)
+
+The Cisco switches, routers, Nexus and wireless controller (WLC) are already in **Server Inventory**. Instead of
+adding them to `checks` one by one, tick them on the website and give the collector their SNMP settings once.
+
+**a) On each Cisco device, turn on read-only SNMP** (config mode, then `write memory`). Allow only the collector PC:
+
+```
+! SNMPv2c (simplest)
+ip access-list standard SNMP-MONITOR
+ permit host 192.168.3.50          ! the collector PC
+snmp-server community hayatMon2026 RO SNMP-MONITOR
+
+! or SNMPv3 (recommended: user + SHA / AES passwords)
+snmp-server view MONITOR iso included
+snmp-server group MONITOR v3 priv read MONITOR access SNMP-MONITOR
+snmp-server user monitor MONITOR v3 auth sha <auth-password> priv aes 128 <priv-password>
+```
+
+Nexus (NX-OS): `snmp-server user monitor network-operator auth sha <auth-password> priv aes-128 <priv-password>`.
+WLC 5520 (AireOS): **Management → SNMP → Communities** (read-only) or **SNMP V3 Users**.
+
+**b) On the website:** Monitoring → Collectors → **🖧 Devices** next to the collector. The list shows the network
+devices and Cisco devices of the collector's country. Tick the ones to monitor, then **Save**. A device needs an IP
+address, either on its Server Inventory record or as the management IP of its Network map device. The **Profile** column
+is only needed when some devices use different SNMP settings (see c).
+
+**c) In `config.json`, add `inventory`** with the SNMP settings. The collector asks the website for the ticked
+devices every 10 minutes, so **no restart is needed** when you tick or untick devices:
+
+```json
+"inventory": {
+  "snmp": { "version": "3", "user": "monitor", "authProtocol": "sha", "authKey": "…", "privProtocol": "aes", "privKey": "…" },
+  "profiles": {
+    "old-switches": { "version": "2c", "community": "hayatMon2026" },
+    "wlc":          { "version": "2c", "community": "hayatMon2026", "minAps": 30 }
+  }
+}
+```
+
+`snmp` is used by every device whose Profile is blank. Type a profile name (e.g. `wlc`) in the website's Profile column
+to use those settings instead. Limits can go in a profile too: `cpuWarn` (default 80 %), `memWarn` (90 %), `poeWarn`
+(90 % of the PoE budget), `errorWarn` (100 interface errors a minute), `minAps` (a WLC with fewer joined APs → amber).
+
+**What a Cisco tile shows** (each part only if the model answers it):
+
+| Reading | Cisco MIB | Amber when |
+|---|---|---|
+| CPU % (5 min) | CISCO-PROCESS-MIB (NX-OS: CISCO-SYSTEM-EXT-MIB) | ≥ `cpuWarn` |
+| Memory % | CISCO-MEMORY-POOL / ENHANCED-MEMPOOL (IOS-XE) / SYSTEM-EXT (NX-OS) | ≥ `memWarn` |
+| Temperature, fans, power supplies | CISCO-ENVMON-MIB | any one not "normal" |
+| PoE used / budget (W) per switch | POWER-ETHERNET-MIB | ≥ `poeWarn` |
+| Ports up / total, described ports with traffic | IF-MIB | errors ≥ `errorWarn` |
+| Model, serial, IOS version (each stack member) | ENTITY-MIB | the serial differs from Server Inventory (a note) |
+| Access points joined (WLC) | AIRESPACE-WIRELESS-MIB | fewer than `minAps` |
+
+For a switch, only ports with a **description** (`description Uplink to Nexus` on the interface) are listed. The rest
+are counted ("ports up 40/52"), so describe the uplinks, servers and APs you care about. A tile links to the Server
+Inventory record. The list the collector got last is saved in `targets-cache.json`, so a restart while the internet is
+down still checks the same devices.
+
+## 6. What you see on the website
 
 - **System Health** page: a tile per system (🟢 up, 🟠 warn, 🔴 down, ⚪ no data), grouped by
   collector / site, refreshing every 30 seconds. Router tiles list each interface with live ↓/↑ Mbps and up time.

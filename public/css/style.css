@@ -769,6 +769,16 @@ select.filter-select {
 .hl-rate { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .hl-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); margin-top: auto; padding-top: 4px; }
 .hl-foot span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Cisco health (CPU / memory / environment / PoE) on a System Health card */
+.hl-cx { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; font-size: 12px; padding: 6px 0 2px; border-top: 1px dashed var(--border); }
+.hl-cx-l { color: var(--muted); white-space: nowrap; }
+.hl-cx-v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.hl-bar { height: 6px; border-radius: 3px; background: #e5e7eb; overflow: hidden; }
+.hl-bar > i { display: block; height: 100%; border-radius: 3px; }
+.hl-note { font-size: 12px; padding: 4px 8px; border-left: 3px solid #d97706; background: #fffbeb; border-radius: 4px; }
+.hl-more { font-size: 11.5px; color: var(--primary, #1a56db); cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+.hl-dev-tbl td, .hl-dev-tbl th { font-size: 12.5px; padding: 5px 8px; vertical-align: middle; }
+.hl-dev-tbl tr.hl-noip td { color: var(--muted); }
 
 /* Device Check: a difference with Asset Inventory */
 .dc-issue { margin-top: 6px; padding: 5px 8px; border-left: 3px solid #d97706; background: #fffbeb; border-radius: 4px; font-size: 12px; line-height: 1.45; }

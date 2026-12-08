@@ -1,5 +1,6 @@
 /* System Health page — live status pushed by the office collectors (see /collector).
-   Refreshes every 30 s. Team IT only; IT admins can add / revoke / delete collectors. */
+   Refreshes every 30 s. Team IT only; IT admins can add / revoke / delete collectors and pick the Server Inventory
+   devices each collector monitors by SNMP (Cisco: CPU, memory, temperature / fans / power supplies, PoE, serial). */
 
 const HL_REFRESH_MS = 30000;
 const HL = { up: ['#16a34a', 'Up'], warn: ['#d97706', 'Warning'], down: ['#dc2626', 'Down'], stale: ['#9ca3af', 'No data'], unknown: ['#9ca3af', 'Unknown'] };
@@ -85,7 +86,8 @@ function renderHealth() {
       <td class="text-sm">${hEsc([c.site, c.country].filter(Boolean).join(' · ')) || '—'}</td>
       <td class="text-sm">${c.revoked ? '—' : c.online ? `<span style="color:#16a34a">● ${ago(c.last_seen_at)}</span>` : `<span style="color:#dc2626">${c.last_seen_at ? ago(c.last_seen_at) : 'never'}</span>`}</td>
       <td class="text-sm text-muted">${hEsc(c.version || '—')}${c.last_ip ? ' · ' + hEsc(c.last_ip) : ''}</td>
-      <td style="white-space:nowrap">${canManage ? `${c.revoked ? '' : `<button class="btn btn-ghost btn-sm" onclick="revokeCollector(${c.id}, ${jsArg(c.name)})">Revoke key</button>`}
+      <td style="white-space:nowrap">${c.revoked ? '' : `<button class="btn btn-ghost btn-sm" title="Server Inventory devices this collector checks by SNMP" onclick="openDevices(${c.id})">🖧 Devices${c.targets ? ` (${c.targets})` : ''}</button>`}
+        ${canManage ? `${c.revoked ? '' : `<button class="btn btn-ghost btn-sm" onclick="revokeCollector(${c.id}, ${jsArg(c.name)})">Revoke key</button>`}
         <button class="btn btn-ghost btn-sm" onclick="deleteCollector(${c.id}, ${jsArg(c.name)})">Delete</button>` : ''}</td></tr>`).join('')
     : `<tr><td colspan="5" class="empty-state">No collectors yet${canManage ? ' — click ➕ Add collector.' : '.'}</td></tr>`;
 }
@@ -95,20 +97,55 @@ function checkCard(ch) {
   const [color] = HL[st] || HL.unknown;
   const d = ch.detail || {};
   const ifaces = Array.isArray(d.interfaces) ? d.interfaces : [];
-  const ifRows = ifaces.map(i => {
+  const IF_SHOWN = 8;
+  const ifRows = ifaces.map((i, n) => {
     const ok = i.oper === 'up';
-    const c = ok ? '#16a34a' : (i.required ? '#dc2626' : '#9ca3af');
-    return `<div class="hl-if"><span class="hl-dot" style="background:${c}"></span><span class="hl-if-name" title="${hEsc(i.name)}${i.alias ? ' · ' + hEsc(i.alias) : ''}">${hEsc(i.label)}</span>
+    const c = ok ? (i.errors >= 100 ? '#d97706' : '#16a34a') : (i.required ? '#dc2626' : '#9ca3af');
+    const label = i.alias && i.label === i.name ? `${i.label} · ${i.alias}` : i.label;
+    return `<div class="hl-if"${n >= IF_SHOWN ? ' hidden data-more' : ''}><span class="hl-dot" style="background:${c}"></span><span class="hl-if-name" title="${hEsc(i.name)}${i.alias ? ' · ' + hEsc(i.alias) : ''}${i.errors ? ` · ${i.errors} errors in the last minute` : ''}">${hEsc(label)}</span>
       ${ok ? `<span class="hl-rate">↓ ${mbps(i.inBps)}bps</span><span class="hl-rate">↑ ${mbps(i.outBps)}bps</span>`
            : `<span class="hl-rate" style="color:${c}">${i.oper === 'missing' ? 'not found' : 'down'}</span><span></span>`}</div>`;
-  }).join('');
+  }).join('') + (ifaces.length > IF_SHOWN ? `<button class="hl-more" onclick="this.parentElement.querySelectorAll('[data-more]').forEach(x => x.hidden = false); this.remove()">+ ${ifaces.length - IF_SHOWN} more ports</button>` : '');
+  const inv = ch.server;   // the Server Inventory record this check belongs to
   return `<div class="hl-card hl-${st}" style="--hl:${color}" data-status="${st}">
     <div class="hl-head"><span class="hl-name">${hEsc(ch.name)}</span>${pill(st)}</div>
     <div class="hl-summary">${hEsc(st === 'stale' ? `No report for ${since(ch.last_seen_at)} — last: ${ch.summary}` : ch.summary) || '&nbsp;'}</div>
-    ${d.uptime ? `<div class="hl-meta">Up time <b>${hEsc(d.uptime)}</b>${d.sysName ? ` · ${hEsc(d.sysName)}` : ''}</div>` : ''}
+    ${d.uptime ? `<div class="hl-meta">Up time <b>${hEsc(d.uptime)}</b>${d.sysName ? ` · ${hEsc(d.sysName)}` : ''}${d.ports ? ` · ports up <b>${d.ports.up}</b>/${d.ports.total}` : ''}</div>` : ''}
+    ${d.cisco ? ciscoBlock(d.cisco, inv) : ''}
     ${ifRows ? `<div class="hl-ifs">${ifRows}</div>` : ''}
+    ${ch.server_id ? `<div class="hl-meta">🗄 <a href="/server-inventory.html?view=${ch.server_id}">Server Inventory record</a>${inv && inv.brand_model ? ` · ${hEsc(inv.brand_model)}` : ''}</div>` : ''}
     <div class="hl-foot"><span>${hEsc(ch.kind.toUpperCase())} · ${hEsc(ch.target)}</span><span title="Status since ${localTime(ch.status_since)}">${HL[st] ? HL[st][1] : st} for ${since(ch.status_since)}</span></div>
   </div>`;
+}
+
+// Cisco: CPU / memory bars, temperature, fans, power supplies, PoE, joined APs, model / serial / IOS
+// (+ a note when the serial the device reports is not the one in Server Inventory).
+function ciscoBlock(x, inv) {
+  const bar = (pct, warnAt) => { const p = Math.max(0, Math.min(100, Number(pct) || 0));
+    const c = p >= warnAt ? '#dc2626' : p >= warnAt - 15 ? '#d97706' : '#16a34a';
+    return `<div class="hl-bar"><i style="width:${p}%;background:${c}"></i></div>`; };
+  const okCount = (list) => { const bad = list.filter(e => e.state !== 'normal');
+    return bad.length ? `<span style="color:#dc2626" title="${hEsc(bad.map(e => `${e.name}: ${e.state}`).join('\n'))}">${bad.length} ${hEsc(bad[0].state)}</span>`
+      : `<span style="color:#16a34a">${list.length} OK</span>`; };
+  const rows = [];
+  if (x.cpu != null) rows.push(`<span class="hl-cx-l">CPU</span>${bar(x.cpu, 80)}<span class="hl-cx-v">${x.cpu}%</span>`);
+  if (x.memPct != null) rows.push(`<span class="hl-cx-l">Memory</span>${bar(x.memPct, 90)}<span class="hl-cx-v">${x.memPct}%</span>`);
+  const temps = (x.temps || []).filter(t => t.value != null);
+  if ((x.temps || []).length) {
+    const hot = temps.length ? Math.max(...temps.map(t => t.value)) : null;
+    rows.push(`<span class="hl-cx-l">Temperature</span><span class="text-muted" title="${hEsc((x.temps || []).map(t => `${t.name}: ${t.value != null ? t.value + ' °C, ' : ''}${t.state}`).join('\n'))}">${(x.temps || []).length} sensor(s)</span><span class="hl-cx-v">${hot != null ? hot + ' °C · ' : ''}${okCount(x.temps)}</span>`);
+  }
+  if ((x.fans || []).length) rows.push(`<span class="hl-cx-l">Fans</span><span></span><span class="hl-cx-v">${okCount(x.fans)}</span>`);
+  if ((x.psus || []).length) rows.push(`<span class="hl-cx-l">Power supply</span><span></span><span class="hl-cx-v">${okCount(x.psus)}</span>`);
+  for (const p of (x.poe || [])) rows.push(`<span class="hl-cx-l">PoE${(x.poe || []).length > 1 ? ' #' + p.unit : ''}</span>${bar(p.power ? (p.used / p.power) * 100 : 0, 90)}<span class="hl-cx-v">${p.used ?? '—'} / ${p.power} W</span>`);
+  if (x.aps != null) rows.push(`<span class="hl-cx-l">Access points</span><span></span><span class="hl-cx-v">${x.aps} joined</span>`);
+  const ch = (x.chassis || [])[0];
+  const serials = (x.chassis || []).map(c => c.serial).filter(Boolean);
+  const norm = (v) => String(v || '').replace(/[^0-9a-z]/gi, '').toUpperCase();
+  const mismatch = inv && inv.serial_no && serials.length && !serials.some(s => norm(s) === norm(inv.serial_no));
+  return `${rows.length ? `<div class="hl-cx">${rows.join('')}</div>` : ''}
+    ${ch ? `<div class="hl-meta" title="${hEsc((x.chassis || []).map(c => [c.model, c.serial, c.software].filter(Boolean).join(' · ')).join('\n'))}">${hEsc([ch.model, ch.serial && 'S/N ' + ch.serial, ch.software && 'SW ' + ch.software].filter(Boolean).join(' · '))}${x.chassis.length > 1 ? ` · stack of ${x.chassis.length}` : ''}</div>` : ''}
+    ${mismatch ? `<div class="hl-note">⚠ The device reports serial <b>${hEsc(serials.join(', '))}</b>; Server Inventory has <b>${hEsc(inv.serial_no)}</b> — wrong IP address on the record, or the serial needs fixing?</div>` : ''}`;
 }
 
 function scrollToStatus(test) {
@@ -156,6 +193,94 @@ function setupCollectorModal() {
   });
   document.getElementById('col-close').addEventListener('click', close);
   document.getElementById('col-cancel').addEventListener('click', close);
+}
+
+// ── Devices from Server Inventory (per collector) ─────────────────────────────
+// Network devices / Cisco devices of the collector's country; ticked ones are checked by SNMP with the settings of their
+// profile in the collector's config.json (blank = "inventory.snmp"). IT admins save; other IT users can look.
+let hlDev = null;
+async function openDevices(colId) {
+  let ov = document.getElementById('dev-ov');
+  if (!ov) {
+    document.body.insertAdjacentHTML('beforeend', `<div class="modal-overlay" id="dev-ov"><div class="modal" style="max-width:1000px">
+      <div class="modal-header"><span class="modal-title" id="dev-t">Devices</span><button class="modal-close" onclick="closeDevices()" aria-label="Close">✕</button></div>
+      <div class="modal-body" style="padding-top:10px">
+        <p class="text-sm text-muted" style="margin:0 0 8px">Tick the Server Inventory devices this collector should check by <b>SNMP</b> every minute (up time, ports,
+          traffic; Cisco also CPU, memory, temperature, fans, power supplies, PoE and serial). The collector picks the list up within 10 minutes.
+          SNMP passwords stay on the collector PC: <b>Profile</b> names a set of settings in its <code>config.json</code> (<code>inventory.profiles</code>);
+          blank = <code>inventory.snmp</code>. A device needs an IP address (Server Inventory, or its Network map device).</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <input class="form-control" id="dev-q" placeholder="Search name, model, IP, location…" style="max-width:300px">
+          <select class="form-control" id="dev-f" style="max-width:220px">
+            <option value="">All network devices</option><option value="cisco">Cisco only</option><option value="picked">Monitored only</option><option value="ip">With an IP address</option></select>
+          <span class="text-muted text-sm" id="dev-n" style="align-self:center"></span>
+        </div>
+        <div class="table-wrap" style="max-height:52vh;overflow:auto"><table class="hl-dev-tbl">
+          <thead><tr><th style="width:28px"></th><th>Device</th><th>Model</th><th>Category</th><th>IP</th><th>Location</th><th>Profile</th><th>Now</th></tr></thead>
+          <tbody id="dev-b"></tbody></table></div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-ghost" onclick="closeDevices()">Close</button><button class="btn btn-primary" id="dev-save">Save</button></div>
+    </div></div>`);
+    ov = document.getElementById('dev-ov');
+    document.getElementById('dev-q').addEventListener('input', renderDevices);
+    document.getElementById('dev-f').addEventListener('change', renderDevices);
+    document.getElementById('dev-b').addEventListener('change', (e) => {
+      const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+      const d = hlDev.devices.find(x => x.id === Number(tr.dataset.id)); if (!d) return;
+      if (e.target.matches('.dev-pick')) d.picked = e.target.checked;
+      if (e.target.matches('.dev-prof')) d.profile = e.target.value.trim();
+      renderCount();
+    });
+    document.getElementById('dev-save').addEventListener('click', saveDevices);
+  }
+  document.getElementById('dev-b').innerHTML = '<tr><td colspan="8" class="empty-state">Loading…</td></tr>';
+  ov.classList.add('open');
+  try {
+    hlDev = await apiGet(`/api/health/collectors/${colId}/devices`);
+    const c = hlDev.collector;
+    document.getElementById('dev-t').textContent = `Devices checked by "${c.name}"${c.country ? ` · ${c.country}` : ''}`;
+    document.getElementById('dev-save').style.display = hlData && hlData.canManage ? '' : 'none';
+    renderDevices();
+  } catch (e) {
+    let m = 'Could not load the devices'; try { m = JSON.parse(e.message).error || m; } catch { /* keep */ }
+    document.getElementById('dev-b').innerHTML = `<tr><td colspan="8" class="empty-state">${hEsc(m)}</td></tr>`;
+  }
+}
+function closeDevices() { document.getElementById('dev-ov').classList.remove('open'); }
+function renderCount() {
+  const n = hlDev.devices.filter(d => d.picked).length;
+  const shown = document.querySelectorAll('#dev-b tr[data-id]').length;
+  document.getElementById('dev-n').textContent = `${n} ticked · showing ${shown} of ${hlDev.devices.length}`;
+}
+function renderDevices() {
+  const q = document.getElementById('dev-q').value.trim().toLowerCase();
+  const f = document.getElementById('dev-f').value;
+  const can = hlData && hlData.canManage;
+  const rows = hlDev.devices.filter(d => (!q || [d.name, d.model, d.ip, d.location, d.category, d.serial].join(' ').toLowerCase().includes(q))
+    && (!f || (f === 'cisco' ? d.vendor === 'cisco' : f === 'picked' ? d.picked : !d.no_ip)));
+  document.getElementById('dev-b').innerHTML = rows.length ? rows.map(d => `<tr data-id="${d.id}" class="${d.no_ip ? 'hl-noip' : ''}">
+      <td><input type="checkbox" class="dev-pick" ${d.picked ? 'checked' : ''} ${!can || (d.no_ip && !d.picked) ? 'disabled' : ''} aria-label="Monitor ${hEsc(d.name)}"></td>
+      <td><a href="/server-inventory.html?view=${d.id}" target="_blank" rel="noopener">${hEsc(d.name)}</a>${d.it_ot === 'OT' ? ' <span class="badge">OT</span>' : ''}</td>
+      <td>${hEsc(d.model)}</td><td>${hEsc(d.category)}</td>
+      <td>${d.no_ip ? '<span title="Add the management IP in Server Inventory (or on the Network map device) to monitor it">no IP</span>'
+        : `${hEsc(d.ip)}${d.ip_from_map ? ' <span class="text-muted" title="Management IP of its device on the Network map (the Server Inventory record has none)">(map)</span>' : ''}`}</td>
+      <td>${hEsc(d.location)}</td>
+      <td><input class="form-control dev-prof" value="${hEsc(d.profile)}" placeholder="default" style="max-width:110px;padding:2px 6px;font-size:12px" ${can && !d.no_ip ? '' : 'disabled'}></td>
+      <td>${d.check ? pill(d.check.status) : d.picked ? '<span class="text-muted">waiting</span>' : ''}</td></tr>`).join('')
+    : '<tr><td colspan="8" class="empty-state">No device matches. Network devices (switch, router, firewall, WLC, access point …) and Cisco devices of this country are listed here.</td></tr>';
+  renderCount();
+}
+async function saveDevices() {
+  const btn = document.getElementById('dev-save'); btn.disabled = true;
+  try {
+    const targets = hlDev.devices.filter(d => d.picked).map(d => ({ server_id: d.id, profile: d.profile || '' }));
+    const r = await apiPut(`/api/health/collectors/${hlDev.collector.id}/targets`, { targets });
+    showToast(`Saved — ${r.targets} device(s) monitored${r.added ? `, ${r.added} added` : ''}${r.removed ? `, ${r.removed} removed` : ''}`);
+    closeDevices(); loadHealth();
+  } catch (e) {
+    let m = 'Could not save'; try { m = JSON.parse(e.message).error || m; } catch { /* keep */ }
+    showToast(m, 'error');
+  } finally { btn.disabled = false; }
 }
 
 async function revokeCollector(id, name) {
