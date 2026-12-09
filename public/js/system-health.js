@@ -58,8 +58,10 @@ function renderHealth() {
 
   // One card per collector (site); worst status first inside each card.
   const rank = { down: 0, warn: 1, stale: 2, unknown: 3, up: 4 };
+  // Internet lines: one table for all collectors (a row per line), not inside the collector cards.
+  document.getElementById('hl-lines').innerHTML = linesTable(collectors, checks, colById);
   document.getElementById('hl-sites').innerHTML = collectors.filter(c => !c.revoked || checks.some(ch => ch.collector_id === c.id)).map(col => {
-    const mine = checks.filter(ch => ch.collector_id === col.id).sort((a, b) => (rank[a.shown_status] - rank[b.shown_status]) || a.name.localeCompare(b.name));
+    const mine = checks.filter(ch => ch.collector_id === col.id && !isLine(ch)).sort((a, b) => (rank[a.shown_status] - rank[b.shown_status]) || a.name.localeCompare(b.name));
     if (!mine.length) return '';
     return `<div class="card" style="margin-bottom:18px">
       <div class="card-header">
@@ -67,7 +69,7 @@ function renderHealth() {
         <span class="text-sm ${col.online ? 'text-muted' : ''}" style="${col.online ? '' : 'color:#dc2626;font-weight:600'}">
           ${col.revoked ? 'collector revoked' : col.online ? `● collector online · ${hEsc(col.name)}` : `⚠ collector offline — last report ${ago(col.last_seen_at)}`}</span>
       </div>
-      ${checkGroups(mine, col).map(g => (Array.isArray(g) ? `<div class="hl-row">${g.map(groupBox).join('')}</div>` : groupBox(g))).join('')}
+      ${checkGroups(mine).map(groupBox).join('')}
     </div>`;
   }).join('');
 
@@ -93,35 +95,66 @@ function renderHealth() {
     : `<tr><td colspan="5" class="empty-state">No collectors yet${canManage ? ' — click ➕ Add collector.' : '.'}</td></tr>`;
 }
 
-// A collector's checks in separate boxes, so the internet lines don't mix with the rest:
-//   🌐 Internet lines (one box per site: Network map lines + config.json checks named "Internet line · … (site)") · 🖧 Network devices (SNMP) · 🔎 Internet & web checks (ping / http / tcp).
+// ── Internet lines: one compact table ──────────────────────────────────────────
+// A line = a Network map ISP line (net_device_id), or a config.json check named "Internet line · <name> (<site>)".
+// The same line checked by several collectors (factory server, office laptop …) is one row with a column per collector.
+const isLine = (c) => !!c.net_device_id || /^Internet line · /.test(c.name || '');
+const lineSite = (c, col) => (c.line && c.line.site) || ((String(c.name).match(/\(([^)]*)\)$/) || [])[1]) || (col && (col.site || col.name)) || '';
+const lineName = (c) => (c.line ? (c.line.alias || c.line.hostname) : String(c.name).replace(/^Internet line · /, '').replace(/ \([^)]*\)$/, ''));
+const lineKey = (c, col) => (c.net_device_id ? 'n' + c.net_device_id : 'c' + (lineName(c) + '|' + lineSite(c, col)).toLowerCase());
+
+function linesTable(collectors, checks, colById) {
+  const lines = checks.filter(isLine);
+  if (!lines.length) return '';
+  const rows = new Map();
+  for (const c of lines) {
+    const col = colById.get(c.collector_id);
+    const k = lineKey(c, col);
+    if (!rows.has(k)) rows.set(k, { name: lineName(c), site: lineSite(c, col), line: c.line, by: new Map() });
+    rows.get(k).by.set(c.collector_id, c);
+  }
+  const cols = collectors.filter(col => lines.some(c => c.collector_id === col.id));
+  // The line's own status: up if any collector reaches it (a "down" seen from one place only is that place's problem).
+  const overall = (r) => {
+    const fresh = [...r.by.values()].map(c => c.shown_status).filter(st => st !== 'stale' && st !== 'unknown');
+    return fresh.includes('up') ? 'up' : fresh.includes('warn') ? 'warn' : fresh.includes('down') ? 'down' : 'stale';
+  };
+  const list = [...rows.values()].sort((a, b) => a.site.localeCompare(b.site) || a.name.localeCompare(b.name));
+  const cell = (c) => {
+    if (!c) return '<td class="text-muted text-sm">—</td>';
+    const st = c.shown_status, d = c.detail || {};
+    const txt = st === 'stale' ? `no data ${since(c.last_seen_at)}` : d.sent > 1 ? `${d.received}/${d.sent}${d.received && c.latency_ms != null ? ` · ${c.latency_ms} ms` : ''}` : (c.latency_ms != null ? `${c.latency_ms} ms` : '');
+    return `<td class="text-sm" style="white-space:nowrap" title="${hEsc(`${c.summary} · ${c.kind.toUpperCase()} ${c.target} · ${HL[st] ? HL[st][1] : st} for ${since(c.status_since)}`)}">
+      <span class="hl-dot" style="display:inline-block;background:${(HL[st] || HL.unknown)[0]}"></span> ${hEsc(txt)}</td>`;
+  };
+  const counts = list.reduce((m, r) => { const st = overall(r); m[st] = (m[st] || 0) + 1; return m; }, {});
+  const summary = [['down', '#dc2626', 'down'], ['warn', '#d97706', 'warning'], ['stale', '#9ca3af', 'no data'], ['up', '#16a34a', 'up']]
+    .filter(([st]) => counts[st]).map(([st, c, l]) => `<span style="color:${c};font-weight:600">${counts[st]} ${l}</span>`).join(' · ');
+  const site = (r, i) => (i === 0 || list[i - 1].site !== r.site ? hEsc(r.site) : '');
+  return `<div class="card" style="margin-bottom:18px">
+    <div class="card-header"><span class="card-title">🌐 Internet lines</span><span class="text-sm">${summary}</span></div>
+    <div class="table-wrap"><table class="hl-lines">
+      <thead><tr><th>Site</th><th>Line</th><th>Status</th>${cols.map(col => `<th title="${hEsc(col.online ? 'collector online' : 'collector offline — last report ' + ago(col.last_seen_at))}">From ${hEsc(col.name)}${col.online ? '' : ' <span style="color:#dc2626">⚠ offline</span>'}</th>`).join('')}<th>IP</th></tr></thead>
+      <tbody>${list.map((r, i) => {
+        const st = overall(r);
+        const ips = [...new Set([...r.by.values()].map(c => c.target))].join(', ');
+        return `<tr class="${site(r, i) ? 'hl-line-first' : ''}"><td class="text-sm text-muted">${site(r, i)}</td>
+          <td><b>${hEsc(r.name)}</b>${r.line ? ` <a class="text-sm" href="/network-map.html?site=${encodeURIComponent(r.line.site || '')}&host=${encodeURIComponent(r.line.hostname)}" title="Open on the Network map">🌐</a>` : ''}</td>
+          <td>${pill(st)}</td>${cols.map(col => cell(r.by.get(col.id))).join('')}<td class="text-sm text-muted">${hEsc(ips)}</td></tr>`;
+      }).join('')}</tbody></table></div>
+    <div class="text-muted text-sm" style="padding:6px 16px 10px">Each place pings the line 5 times a minute (replies · average time). The status is the line's: up when any place reaches it.
+      Down from one place only means that place's own internet, not the line.</div></div>`;
+}
+
+// A collector's other checks in boxes: 🖧 Network devices (SNMP) · 🔎 Internet & web checks (ping / http / tcp).
 function groupBox(g) {
   return `<div class="hl-group" style="--n:${g.items.length}">
     <div class="hl-group-h"><span>${g.icon} <b>${hEsc(g.title)}</b>${g.sub ? ` <span class="text-muted">· ${hEsc(g.sub)}</span>` : ''}</span>${groupCount(g.items)}</div>
     <div class="hl-grid">${g.items.map(checkCard).join('')}</div></div>`;
 }
-
-// Boxes in order: internet lines of other sites (the factory …); then, side by side, this office's network devices and
-// its own internet lines (all in the same office); then internet & web checks. An array = boxes on one row.
-function checkGroups(list, col) {
-  const groups = [];
-  // A line: a Network map ISP line, or a check from config.json named "Internet line · <name> (<site>)".
-  const isLine = (c) => !!c.net_device_id || /^Internet line · /.test(c.name || '');
-  const siteOf = (c) => (c.line && c.line.site) || ((String(c.name).match(/\(([^)]*)\)$/) || [])[1]) || (col && (col.site || col.name)) || '';
-  // Inside its box a line needs no "Internet line ·" / "(site)": just its name.
-  const short = (c) => ({ ...c, name: c.line ? (c.line.alias || c.line.hostname) : c.name.replace(/^Internet line · /, '').replace(/ \([^)]*\)$/, '') });
-  const lines = list.filter(isLine);
-  const here = String((col && (col.site || col.name)) || '').trim().toLowerCase();
-  const lineBox = (site) => ({ icon: '🌐', title: 'Internet lines', sub: site, items: lines.filter(c => siteOf(c) === site).map(short) });
-  const sites = [...new Set(lines.map(siteOf))];
-  const ownSite = sites.find(x => here && x.trim().toLowerCase() === here);
-  for (const site of sites) if (site !== ownSite) groups.push(lineBox(site));
-  const rest = list.filter(c => !isLine(c));
-  const row = [{ icon: '🖧', title: 'Network devices', sub: 'SNMP', items: rest.filter(c => c.kind === 'snmp' || c.server_id) },
-    ownSite != null ? lineBox(ownSite) : { items: [] }].filter(g => g.items.length);
-  if (row.length) groups.push(row.length > 1 ? row : row[0]);
-  groups.push({ icon: '🔎', title: 'Internet & web checks', sub: '', items: rest.filter(c => !(c.kind === 'snmp' || c.server_id)) });
-  return groups.filter(g => Array.isArray(g) || g.items.length);
+function checkGroups(list) {
+  return [{ icon: '🖧', title: 'Network devices', sub: 'SNMP', items: list.filter(c => c.kind === 'snmp' || c.server_id) },
+    { icon: '🔎', title: 'Internet & web checks', sub: '', items: list.filter(c => !(c.kind === 'snmp' || c.server_id)) }].filter(g => g.items.length);
 }
 // "3 up" or "1 down · 2 up" — the box's own summary.
 function groupCount(items) {
