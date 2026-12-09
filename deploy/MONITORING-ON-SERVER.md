@@ -1,7 +1,8 @@
 # Monitoring on the server (instead of a laptop)
 
 The System Health collector used to run on an office laptop, so every check stopped when the laptop was shut down.
-It now runs as a third container on **svrweb02**, next to the app, all day:
+It now runs as a third container on **svrweb02** (in the **factory**, not on the HCM office network 192.168.3.x),
+next to the app, all day:
 
 ```
  svrweb02 (Docker project "asset-management")
@@ -9,7 +10,7 @@ It now runs as a third container on **svrweb02**, next to the app, all day:
    asset-cloudflared  Cloudflare tunnel             │
    asset-collector    collector (every minute) ─────┘
         │ ping  → the 3 factory lease lines + the HCM office lease line (public IPs)
-        │ SNMP  → DrayTek 192.168.3.1 (the server's IP must be its SNMP "Manager Host")
+        │ SNMP  → HCM DrayTek: over the site-to-site VPN (192.168.3.1), or over the internet (its public IP)
         │ HTTPS → router web page, VnExpress
 ```
 
@@ -86,23 +87,52 @@ The log should show `collector 1.2.x — 5 check(s)` and `From the website: 0 de
 one line per check. Within a minute the Monitoring page shows **collector online**, and its IP column shows the
 Docker address.
 
-### 6. Connect the DrayTek (in the office)
+### 6. Connect the HCM DrayTek (the server is in the factory)
 
 The DrayTek only answers SNMP to the IP set as **Manager Host**. That was the laptop (`192.168.3.52`), so the
-DrayTek tile shows *"Answers ping but not SNMP"* until it's changed.
+DrayTek tile shows *"Answers ping but not SNMP"* until it's changed. First see whether the factory reaches the
+HCM office network:
 
-1. Find the server's LAN IP: `hostname -I` (e.g. `192.168.3.20`).
-2. Check that the server reaches the router:
+```bash
+docker exec asset-collector ping -c 3 192.168.3.1
+```
 
-   ```bash
-   docker exec asset-collector ping -c 3 192.168.3.1
-   ```
+**A. It answers: there is a site-to-site VPN (best).**
 
-   If there's no reply, the server is on another network (factory, data center …). The router must then be reachable
-   through the site-to-site VPN or routing first. Use the server's address *as the DrayTek sees it* as Manager Host.
-3. DrayTek → **System Maintenance → SNMP → Manager Host IP (IPv4) 1** → the server's IP, mask
-   `255.255.255.255 / 32` → **OK**. Keep `192.168.3.52` in line 2 only if the laptop should still be able to test.
-4. Within a minute the DrayTek tile turns 🟢 with WAN 1 / WAN 2 / LAN.
+1. The server's factory IP: `hostname -I` (e.g. `10.x.x.x`). Across a VPN the DrayTek normally sees this address.
+2. DrayTek → **System Maintenance → SNMP → Manager Host IP (IPv4) 1** → the server's factory IP, mask
+   `255.255.255.255 / 32` → **OK**.
+3. Nothing to change in `config.json` (`"host": "192.168.3.1"`). Within a minute the tile turns 🟢 with WAN 1 / WAN 2 / LAN.
+   If it still says "not SNMP", the VPN may translate the address. Look at the DrayTek's
+   **Diagnostics → Syslog** / **Data Flow Monitor** for the source IP the SNMP requests come from, and use that one.
+
+**B. No answer: no VPN. Use SNMP over the internet, locked to the factory.**
+
+1. The factory's public IP(s), as seen from the server: `docker exec asset-collector wget -qO- https://api.ipify.org`
+   (run it a few times; with 3 lines there can be up to 3 different addresses).
+2. DrayTek → **Objects Setting → IP Object**: add one object per factory public IP.
+3. DrayTek → **System Maintenance → Management**:
+   - tick **Allow management from the Internet**, tick **only** **SNMP Server** (leave HTTP/HTTPS/Telnet/SSH/FTP/TR069 unticked);
+   - **Access List from the Internet**: the factory IP objects. Only those addresses may ask.
+4. DrayTek → **System Maintenance → SNMP → Manager Host IP**: the factory public IP(s), mask `/32` each.
+   Keep SNMPv1/v2c **off**: only SNMPv3 (SHA + AES, encrypted) answers.
+5. In `config.json` change the DrayTek check's `"host"` from `192.168.3.1` to the HCM office public IP
+   (e.g. `115.78.232.88`), and **remove the "Router web page" check** (management from the internet stays off).
+
+---
+
+## What the server checks, and what each result means
+
+| Check | From the factory server | Down means |
+|---|---|---|
+| 3 factory lease lines (🌐 Internet lines, website) | ping the line's **ISP gateway** | that line's link to the ISP is broken |
+| HCM lease line `171.249.164.37` | ping across the internet | the HCM office line (or the office) is off the internet |
+| Google / VnExpress | ping / HTTPS | the factory's internet is down (all lines) |
+| HCM DrayTek (SNMP) | VPN or internet (step 6) | router off, or its WAN 1 / WAN 2 down |
+
+Pick each factory line's **Gateway** IP in 🌐 Internet lines where the map has one. A line set to its own router's
+address (*Management IP*) is answered by the router in the factory, so it can stay 🟢 while the line beyond it is
+down.
 
 ---
 
@@ -119,5 +149,7 @@ DrayTek tile shows *"Answers ping but not SNMP"* until it's changed.
 If `config.json` has a mistake, the collector keeps running with the last good settings and writes the problem in
 its log (`Config problem … line X column Y`).
 
-If the whole server or its internet is down, the collector can't report either. The Monitoring page then shows
-"collector offline" and IT gets the "stopped reporting" alert.
+The collector reports to the app **inside the server**, so it keeps working when the factory's internet is down:
+the line tiles turn 🔴 and the history is kept. The website itself (Cloudflare) can only be opened from inside the
+factory until the internet is back. If the **server** is off, nothing is checked. The page then shows "collector
+offline" and IT gets the "stopped reporting" alert once it's back.
