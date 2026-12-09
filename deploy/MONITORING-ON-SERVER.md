@@ -54,10 +54,13 @@ nano collector/config.json
 - `"server"` stays **`http://app:3000`**. The collector talks to the app inside Docker, not through the internet.
 - `"key"`: the `hc_…` key from the laptop's `config.json`.
 - `authKey` / `privKey`: the DrayTek SNMPv3 passwords (the same as on the laptop).
-- The checks are the laptop's: DrayTek, router web page, Google, VnExpress and the HCM lease line
-  `171.249.164.37`. The 3 factory lines come from the website (🌐 Internet lines), not from this file.
+- The checks are the laptop's: DrayTek, Google, VnExpress and the HCM lease line `171.249.164.37`. The 3 factory
+  lines come from the website (🌐 Internet lines), not from this file. There's no VPN to the HCM office, so the
+  DrayTek is reached over the internet (step 6 B). Its `"host"` is the HCM office's public IP, and the laptop's
+  "Router web page" check (https://192.168.3.1) is left out.
 
-Copying the laptop's whole `config.json` also works. Then change only `"server"` to `http://app:3000`.
+If you copy the laptop's whole `config.json` instead, change `"server"` to `http://app:3000` and the DrayTek
+`"host"` to the HCM public IP, and delete the "Router web page" check.
 
 ### 4. Turn the collector on
 
@@ -116,8 +119,16 @@ docker exec asset-collector ping -c 3 192.168.3.1
    - **Access List from the Internet**: the factory IP objects. Only those addresses may ask.
 4. DrayTek → **System Maintenance → SNMP → Manager Host IP**: the factory public IP(s), mask `/32` each.
    Keep SNMPv1/v2c **off**: only SNMPv3 (SHA + AES, encrypted) answers.
-5. In `config.json` change the DrayTek check's `"host"` from `192.168.3.1` to the HCM office public IP
-   (e.g. `115.78.232.88`), and **remove the "Router web page" check** (management from the internet stays off).
+5. In `config.json` set the DrayTek check's `"host"` to the HCM office public IP. Use a **fixed** address: DrayTek →
+   **Online Status → Physical Connection** shows each WAN's IP. If the IPs change (PPPoE/FTTH), turn on
+   **DrayDDNS** and use its name (e.g. `xxxx.drayddns.com`) as `"host"`. Remove the "Router web page" check:
+   management from the internet stays off.
+6. If the tile still says "not SNMP": the factory firewall (Palo Alto) must allow **UDP 161** out from the server to
+   that IP. With 3 factory lines, the request can leave through any of them, so all 3 factory public IPs need to be in
+   the DrayTek's access list and Manager Host lines (it has exactly 3 Manager Host lines).
+
+Only SNMP is opened, and only to the factory's addresses. The web login, SSH and Telnet stay closed to the internet.
+That matters because the router still runs 3.9.7, which has the known web-interface vulnerabilities.
 
 ---
 

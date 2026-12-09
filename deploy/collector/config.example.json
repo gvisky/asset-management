@@ -3,7 +3,7 @@
   "key": "hc_PASTE_THE_COLLECTOR_KEY",
   "intervalSeconds": 60,
   "checks": [
-    { "name": "HCM-GW01 DrayTek Vigor2133", "type": "snmp", "host": "192.168.3.1",
+    { "name": "HCM-GW01 DrayTek Vigor2133", "type": "snmp", "host": "HCM_OFFICE_PUBLIC_IP_OR_DRAYDDNS_NAME", "timeoutMs": 5000,
       "version": "3", "user": "monitor",
       "authProtocol": "sha", "authKey": "AUTH_PASSWORD",
       "privProtocol": "aes", "privKey": "PRIVACY_PASSWORD",
@@ -15,7 +15,6 @@
         { "match": "^LAN_PORT2$", "label": "LAN port 2", "required": false },
         { "match": "^LAN_PORT4$", "label": "LAN port 4", "required": false }
       ] },
-    { "name": "Router web page", "type": "http", "url": "https://192.168.3.1/", "slowMs": 3000 },
     { "name": "Internet (Google DNS)", "type": "ping", "host": "8.8.8.8", "count": 5, "slowMs": 300 },
     { "name": "Internet Vietnam (VnExpress)", "type": "http", "url": "https://vnexpress.net/", "slowMs": 1500 },
     { "name": "Internet line · HCM LEASE LINE (HCM office)", "type": "ping", "host": "171.249.164.37", "count": 5, "slowMs": 150 }
