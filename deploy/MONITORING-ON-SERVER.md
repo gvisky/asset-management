@@ -9,8 +9,8 @@ next to the app, all day:
    asset-management   the app (website)          ◀──┐ http://app:3000/api/health/ingest
    asset-cloudflared  Cloudflare tunnel             │
    asset-collector    collector (every minute) ─────┘
-        │ ping  → the 3 factory lease lines + the HCM office lease line (public IPs)
-        │ SNMP  → HCM DrayTek: over the site-to-site VPN (192.168.3.1), or over the internet (its public IP)
+        │ ping  → the 3 factory lease lines + the HCM office lease line (5 pings each, every minute)
+        │ (later, optional) SNMP → HCM DrayTek over the internet
         │ HTTPS → router web page, VnExpress
 ```
 
@@ -20,29 +20,36 @@ passwords, so it is never committed and never copied into an image.
 
 ---
 
-## Steps (about 10 minutes, on the server)
+## Steps (about 10 minutes): the 4 lease lines first
 
-### 1. Stop the laptop collector first
+The server pings the **3 factory lease lines** and the **HCM office lease line** every minute (5 pings each). The
+HCM DrayTek is left alone for now (step 6, later).
 
-The server reuses the laptop's **collector key**, so the Monitoring page keeps the same "HCM office" card, its
-3 factory lines and its history. Two programs must not report with the same key at once.
+### 1. Create a collector for the server (website)
 
-On the laptop, in PowerShell **as Administrator**:
+Monitoring → **➕ Add collector** (IT admin):
 
-```powershell
-Stop-ScheduledTask -TaskName 'Hayat System Health Collector'
-Disable-ScheduledTask -TaskName 'Hayat System Health Collector'
-```
+- Name: `Factory server`
+- Site: `Vietnam factory`, which is the Network map site name of the factory lines, so their box sits on this card
+- Country: Vietnam
 
-Keep `C:\HayatCollector\config.json`: you need its contents in step 3.
+Copy the `hc_…` key. It is shown only once.
 
-### 2. Get the new code
+### 2. Give it the 3 factory lines (website)
+
+1. Next to **Factory server**, click **🌐 Internet lines**.
+2. Tick the 3 lines and choose each line's IP to ping: the same IPs that work today (116.109.42.65, 14.238.101.145,
+   115.77.103.17). Then click **Save**.
+3. Next to the old **HCM office** collector (the laptop), open **🌐 Internet lines**, **untick** the 3 lines and click
+   **Save**, so the same lines aren't shown twice.
+
+### 3. Get the new code (server)
 
 ```bash
 cd /DATA/asset-management && git pull --ff-only
 ```
 
-### 3. Create the collector settings
+### 4. Create the collector settings (server)
 
 ```bash
 cd /DATA/asset-management/deploy
@@ -52,17 +59,14 @@ nano collector/config.json
 ```
 
 - `"server"` stays **`http://app:3000`**. The collector talks to the app inside Docker, not through the internet.
-- `"key"`: the `hc_…` key from the laptop's `config.json`.
-- `authKey` / `privKey`: the DrayTek SNMPv3 passwords (the same as on the laptop).
-- The checks are the laptop's: DrayTek, Google, VnExpress and the HCM lease line `171.249.164.37`. The 3 factory
-  lines come from the website (🌐 Internet lines), not from this file. There's no VPN to the HCM office, so the
-  DrayTek is reached over the internet (step 6 B). Its `"host"` is the HCM office's public IP, and the laptop's
-  "Router web page" check (https://192.168.3.1) is left out.
+- `"key"`: the `hc_…` key from step 1.
+- `"checks"` already has the **HCM office lease line** (`171.249.164.37`). The 3 factory lines come from the website
+  (step 2), not from this file.
+- Optional: add Google as a "does the factory have internet at all" check:
+  `{ "name": "Internet (Google DNS)", "type": "ping", "host": "8.8.8.8", "count": 5, "slowMs": 300 }`
+  (put a comma between two `{ … }` entries, and none after the last one).
 
-If you copy the laptop's whole `config.json` instead, change `"server"` to `http://app:3000` and the DrayTek
-`"host"` to the HCM public IP, and delete the "Router web page" check.
-
-### 4. Turn the collector on
+### 5. Turn the collector on (server)
 
 ```bash
 nano .env
@@ -73,24 +77,31 @@ Add `collector` to the profiles:
 - Own tunnel (Option A): `COMPOSE_PROFILES=tunnel,collector`
 - Shared ETL tunnel (Option B, `COMPOSE_PROFILES` was empty): `COMPOSE_PROFILES=collector`
 
-Then build and start everything:
+Then build and start everything, and check it:
 
 ```bash
 ./update.sh
-```
-
-### 5. Check it
-
-```bash
 docker compose ps                         # asset-collector: Up
 docker logs asset-collector --tail 20
 ```
 
-The log should show `collector 1.2.x — 5 check(s)` and `From the website: 0 device(s), 3 internet line(s)`, followed by
-one line per check. Within a minute the Monitoring page shows **collector online**, and its IP column shows the
-Docker address.
+The log should show `collector 1.2.x — 1 check(s)`, `From the website: 0 device(s), 3 internet line(s)` and then the
+4 lines with `5/5 replies`. Within a minute the Monitoring page has a **Factory server** card (collector online) with
+two boxes: **🌐 Internet lines · Vietnam factory** (3 lines) and **🌐 Internet lines · HCM office** (1 line).
 
-### 6. Connect the HCM DrayTek (the server is in the factory)
+### 5b. The old laptop collector
+
+The laptop isn't needed for the lease lines any more. If it should stop, disable it in PowerShell **as Administrator**:
+
+```powershell
+Stop-ScheduledTask -TaskName 'Hayat System Health Collector'
+Disable-ScheduledTask -TaskName 'Hayat System Health Collector'
+```
+
+Its **HCM office** card then shows "collector offline". Delete it on the Monitoring page (Collectors → Delete) once
+you don't need its history (DrayTek, Google …), or keep the laptop for the DrayTek.
+
+### 6. Later (optional): the HCM DrayTek, from the factory server
 
 The DrayTek only answers SNMP to the IP set as **Manager Host**. That was the laptop (`192.168.3.52`), so the
 DrayTek tile shows *"Answers ping but not SNMP"* until it's changed. First see whether the factory reaches the
