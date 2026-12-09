@@ -1,8 +1,9 @@
-# Monitoring on the server (instead of a laptop)
+# Monitoring on the server (with the laptop as a backup)
 
-The System Health collector used to run on an office laptop, so every check stopped when the laptop was shut down.
-It now runs as a third container on **svrweb02** (in the **factory**, not on the HCM office network 192.168.3.x),
-next to the app, all day:
+The System Health collector used to run only on an office laptop, so every check stopped when the laptop was shut
+down. It now also runs as a third container on **svrweb02** (in the **factory**, not on the HCM office network
+192.168.3.x), next to the app, all day. The laptop keeps running too, as a second opinion and a backup: two cards
+on the Monitoring page, **Factory server** (always on) and **HCM office** (the laptop, during office hours).
 
 ```
  svrweb02 (Docker project "asset-management")
@@ -39,8 +40,8 @@ Copy the `hc_…` key. It is shown only once.
 1. Next to **Factory server**, click **🌐 Internet lines**.
 2. Tick the 3 lines and choose each line's IP to ping: the same IPs that work today (116.109.42.65, 14.238.101.145,
    115.77.103.17). Then click **Save**.
-3. Next to the old **HCM office** collector (the laptop), open **🌐 Internet lines**, **untick** the 3 lines and click
-   **Save**, so the same lines aren't shown twice.
+3. Leave the 3 lines ticked on the **HCM office** collector (the laptop) too. Each card then shows the lines as seen
+   from its own place: if the server is off, the laptop still checks them, and the other way round.
 
 ### 3. Get the new code (server)
 
@@ -88,17 +89,19 @@ The log should show `collector 1.2.x — 1 check(s)`, `From the website: 0 devic
 4 lines with `5/5 replies`. Within a minute the Monitoring page has a **Factory server** card (collector online) with
 two boxes: **🌐 Internet lines · Vietnam factory** (3 lines) and **🌐 Internet lines · HCM office** (1 line).
 
-### 5b. The old laptop collector
+### 5b. The laptop stays as a backup
 
-The laptop isn't needed for the lease lines any more. If it should stop, disable it in PowerShell **as Administrator**:
+Nothing to change on the laptop: it keeps its own key, card and checks (DrayTek, Google, VnExpress, the lines).
 
-```powershell
-Stop-ScheduledTask -TaskName 'Hayat System Health Collector'
-Disable-ScheduledTask -TaskName 'Hayat System Health Collector'
-```
-
-Its **HCM office** card then shows "collector offline". Delete it on the Monitoring page (Collectors → Delete) once
-you don't need its history (DrayTek, Google …), or keep the laptop for the DrayTek.
+- **Two cards, two opinions.** If a line is down on both cards, it's really down. If it's down on only one, the problem
+  is at that place (the factory's or the office's own internet), not the line.
+- **Alerts come from each card.** When a line goes down while both are running, IT gets two 🔔 alerts, one per card,
+  each with its card name.
+- **Every evening** the laptop card shows "collector offline" (and an alert that it stopped reporting) when the laptop
+  is shut down, and "reporting again" in the morning. That is expected.
+- To stop the laptop later: PowerShell **as Administrator**:
+  `Stop-ScheduledTask -TaskName 'Hayat System Health Collector'` then
+  `Disable-ScheduledTask -TaskName 'Hayat System Health Collector'`.
 
 ### 6. Later (optional): the HCM DrayTek, from the factory server
 
