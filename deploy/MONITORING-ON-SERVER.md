@@ -11,12 +11,11 @@ next to the app, all day:
    asset-collector    collector (every minute) ─────┘
         │ ping  → the 3 factory lease lines + the HCM office lease line (5 pings each, every minute)
         │ (later, optional) SNMP → HCM DrayTek over the internet
-        │ HTTPS → router web page, VnExpress
 ```
 
 It's the same program as on the laptop (`collector/collector.js`), built into a small image (`collector/Dockerfile`).
-Its settings are in `deploy/collector/config.json` on the server. That file holds the collector key and the SNMP
-passwords, so it is never committed and never copied into an image.
+Its settings are in `deploy/collector/config.json` on the server. That file holds the collector key (and later any
+SNMP passwords), so it is never committed and never copied into an image.
 
 ---
 
