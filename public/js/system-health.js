@@ -164,7 +164,68 @@ function groupCount(items) {
   return `<span class="text-sm">${parts.join(' · ')}</span>`;
 }
 
+// An SNMP device with interfaces (router / switch): the whole row of its box — device facts, then a table of its
+// interfaces with IP, link speed, how long up, traffic now and over the last hour.
+const fmtDur = (sec) => { if (sec == null) return '—'; const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; };
+const fmtSpeed = (mb) => (!mb ? '—' : mb >= 1000 ? `${mb / 1000} Gbps` : `${mb} Mbps`);
+function spark(hist) {
+  if (!Array.isArray(hist) || hist.length < 2) return '<span class="text-muted">collecting…</span>';
+  const W = 150, H = 26, max = Math.max(1, ...hist.map(p => Math.max(p[0], p[1])));
+  const pts = (k) => hist.map((p, i) => `${((i / (hist.length - 1)) * W).toFixed(1)},${(H - 1 - (p[k] / max) * (H - 2)).toFixed(1)}`).join(' ');
+  const top = (k) => Math.max(...hist.map(p => p[k])) * 1000;
+  return `<svg class="hl-spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Traffic, last ${hist.length} min">
+    <title>Last ${hist.length} min · peak ↓ ${mbps(top(0))}bps ↑ ${mbps(top(1))}bps</title>
+    <polyline points="${pts(0)}" fill="none" stroke="#1a56db" stroke-width="1.5"/><polyline points="${pts(1)}" fill="none" stroke="#16a34a" stroke-width="1.2" opacity=".85"/></svg>`;
+}
+// "DrayTek Corporation, Router Model: Vigor2133, Version: 3.9.7_Anphat, Build …" → model and firmware.
+function deviceFacts(descr) {
+  const t = String(descr || '');
+  const model = (t.match(/Model[:\s]+([^,;]+)/i) || [])[1] || '';
+  const ver = (t.match(/Version[:\s]+([^\s,;]+)/i) || [])[1] || '';
+  return { model: model.trim(), ver: ver.replace(/,$/, '') };
+}
+function snmpWide(ch) {
+  const st = ch.shown_status, [color] = HL[st] || HL.unknown, d = ch.detail || {};
+  const f = deviceFacts(d.sysDescr), host = d.host || {};
+  const bar = (pct, warnAt) => { const p = Math.max(0, Math.min(100, Number(pct) || 0)); const c = p >= warnAt ? '#dc2626' : p >= warnAt - 15 ? '#d97706' : '#16a34a';
+    return `<span class="hl-bar" style="display:inline-block;width:70px;vertical-align:middle"><i style="width:${p}%;background:${c}"></i></span>`; };
+  const facts = [
+    f.model ? ['Model', hEsc(f.model)] : null,
+    f.ver ? ['Firmware', hEsc(f.ver)] : null,
+    d.uptime ? ['Up time', hEsc(d.uptime)] : null,
+    d.ports ? ['Ports up', `${d.ports.up}/${d.ports.total}`] : null,
+    d.arp ? ['Devices seen', `<span title="Addresses in the router's ARP table (LAN devices it talked to recently)">${d.arp}</span>`] : null,
+    host.cpu != null ? ['CPU', `${bar(host.cpu, 80)} ${host.cpu}%`] : null,
+    host.memPct != null ? ['Memory', `${bar(host.memPct, 90)} ${host.memPct}%${host.memMB ? ` <span class="text-muted">of ${host.memMB} MB</span>` : ''}`] : null,
+  ].filter(Boolean);
+  const ifaces = Array.isArray(d.interfaces) ? d.interfaces : [];
+  const rows = ifaces.map(i => {
+    const ok = i.oper === 'up';
+    const c = ok ? (i.errors >= 100 ? '#d97706' : '#16a34a') : (i.required ? '#dc2626' : '#9ca3af');
+    return `<tr><td style="white-space:nowrap"><span class="hl-dot" style="display:inline-block;background:${c}"></span> <b>${hEsc(i.label)}</b>${i.alias && i.label === i.name ? ` <span class="text-muted">${hEsc(i.alias)}</span>` : ''}</td>
+      <td class="text-sm">${hEsc((i.ips || []).join(', ')) || '<span class="text-muted">—</span>'}</td>
+      <td class="text-sm">${ok ? fmtSpeed(i.speed) : `<span style="color:${c}">${i.oper === 'missing' ? 'not found' : 'down'}</span>`}</td>
+      <td class="text-sm" title="${ok ? 'Up' : 'Down'} since the last change of state">${i.since == null ? '—' : ok ? fmtDur(i.since) : `<span class="text-muted">down ${fmtDur(i.since)}</span>`}</td>
+      <td class="hl-rate">${ok ? `↓ ${mbps(i.inBps)}bps` : ''}</td><td class="hl-rate">${ok ? `↑ ${mbps(i.outBps)}bps` : ''}</td>
+      <td>${ok ? spark(i.hist) : ''}</td>
+      <td class="text-sm">${i.errors ? `<span style="color:#d97706" title="Errors in the last minute">${i.errors} err</span>` : ''}</td></tr>`;
+  }).join('');
+  const inv = ch.server;
+  return `<div class="hl-card hl-wide hl-${st}" style="--hl:${color}" data-status="${st}">
+    <div class="hl-head"><span class="hl-name">${hEsc(ch.name)}</span>${pill(st)}</div>
+    <div class="hl-summary">${hEsc(st === 'stale' ? `No report for ${since(ch.last_seen_at)} — last: ${ch.summary}` : ch.summary) || '&nbsp;'}</div>
+    ${facts.length ? `<div class="hl-facts">${facts.map(([k, v]) => `<span><span class="text-muted">${k}</span> <b>${v}</b></span>`).join('')}</div>` : ''}
+    ${d.cisco ? ciscoBlock(d.cisco, inv) : ''}
+    ${rows ? `<div class="table-wrap"><table class="hl-iftbl"><thead><tr><th>Interface</th><th>IP</th><th>Speed</th><th>Up for</th><th>↓ now</th><th>↑ now</th>
+      <th>Last hour <span class="text-muted" style="font-weight:400;text-transform:none">(<span style="color:#1a56db">↓</span> <span style="color:#16a34a">↑</span>)</span></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+    ${ch.server_id ? `<div class="hl-meta">🗄 <a href="/server-inventory.html?view=${ch.server_id}">Server Inventory record</a>${inv && inv.brand_model ? ` · ${hEsc(inv.brand_model)}` : ''}</div>` : ''}
+    <div class="hl-foot"><span>${hEsc(ch.kind.toUpperCase())} · ${hEsc(ch.target)}${d.sysName ? ` · ${hEsc(d.sysName)}` : ''}</span><span title="Status since ${localTime(ch.status_since)}">${HL[st] ? HL[st][1] : st} for ${since(ch.status_since)}</span></div>
+  </div>`;
+}
+
 function checkCard(ch) {
+  if (ch.kind === 'snmp' && ch.detail && Array.isArray(ch.detail.interfaces) && ch.detail.interfaces.length) return snmpWide(ch);
   const st = ch.shown_status;
   const [color] = HL[st] || HL.unknown;
   const d = ch.detail || {};

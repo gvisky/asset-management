@@ -37,7 +37,7 @@ const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 const STATUSES = ['up', 'warn', 'down', 'unknown'];
 const STALE_SECONDS = 180;          // no report for 3 min → shown as "no data"
 const MAX_CHECKS = 200;
-const MAX_DETAIL = 20000;           // bytes of JSON per check
+const MAX_DETAIL = 60000;           // bytes of JSON per check (SNMP: interfaces + the last hour of traffic)
 const KEEP_EVENTS = 3000;
 const str = (v, max = 200) => String(v == null ? '' : v).trim().slice(0, max);
 
