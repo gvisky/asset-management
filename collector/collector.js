@@ -32,7 +32,7 @@ const http = require('http');
 const https = require('https');
 const { execFile } = require('child_process');
 
-const VERSION = '1.2.1';
+const VERSION = '1.3.0';
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const cfgPath = args.includes('--config') ? args[args.indexOf('--config') + 1] : path.join(__dirname, 'config.json');
@@ -159,7 +159,13 @@ const OID = {
   ifIn: '1.3.6.1.2.1.2.2.1.10', ifOut: '1.3.6.1.2.1.2.2.1.16',
   ifName: '1.3.6.1.2.1.31.1.1.1.1', ifHCIn: '1.3.6.1.2.1.31.1.1.1.6', ifHCOut: '1.3.6.1.2.1.31.1.1.1.10',
   ifAlias: '1.3.6.1.2.1.31.1.1.1.18', ifInErrors: '1.3.6.1.2.1.2.2.1.14', ifOutErrors: '1.3.6.1.2.1.2.2.1.20',
+  ifSpeed: '1.3.6.1.2.1.2.2.1.5', ifHighSpeed: '1.3.6.1.2.1.31.1.1.1.15', ifLastChange: '1.3.6.1.2.1.2.2.1.9',
+  ipAdEntIfIndex: '1.3.6.1.2.1.4.20.1.2',          // IP-MIB: the router's own addresses → interface
+  arpPhys: '1.3.6.1.2.1.4.22.1.2',                 // ipNetToMediaPhysAddress (index ifIndex.ip): devices seen (ARP)
+  hrCpu: '1.3.6.1.2.1.25.3.3.1.2',                 // HOST-RESOURCES-MIB: CPU load per processor (%)
+  hrStType: '1.3.6.1.2.1.25.2.3.1.2', hrStUnits: '1.3.6.1.2.1.25.2.3.1.4', hrStSize: '1.3.6.1.2.1.25.2.3.1.5', hrStUsed: '1.3.6.1.2.1.25.2.3.1.6',
 };
+const HR_RAM = '1.3.6.1.2.1.25.2.1.2';
 // Cisco (enterprise 9) and standard MIBs Cisco devices answer — each part is optional: a model that does not have it
 // just shows nothing for it.
 const CISCO = {
@@ -240,6 +246,8 @@ const fmtBps = (b) => (b == null ? '—' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' G
   : b >= 1e3 ? (b / 1e3).toFixed(0) + ' kbps' : Math.round(b) + ' bps');
 
 const lastCounters = new Map();   // check key → { t, ifIndex → { in, out } }
+const histories = new Map();      // check key → Map(ifIndex → [[in kbps, out kbps], …]) — the last hour
+const HISTORY_POINTS = 60;
 
 async function checkSnmp(c, key) {
   let sess;
@@ -251,6 +259,17 @@ async function checkSnmp(c, key) {
         .map(o => snmpWalk(sess, o, (c.timeoutMs || 3000) * 3)));
     const use64 = Object.keys(hcIn).length > 0;
     const [in32, out32] = use64 ? [{}, {}] : await Promise.all([OID.ifIn, OID.ifOut].map(o => snmpWalk(sess, o, (c.timeoutMs || 3000) * 3)));
+    // Extra readings (each optional — a device that hasn't got one just shows nothing for it): link speed, when each
+    // interface last changed state, the router's own IPs, devices seen (ARP), CPU / memory (HOST-RESOURCES-MIB).
+    const lim2 = (c.timeoutMs || 3000) * 2;
+    const [spd, hspd, lastCh, ipIdx, arp, hrCpu, hrType, hrUnits, hrSize, hrUsed] = await Promise.all(
+      [OID.ifSpeed, OID.ifHighSpeed, OID.ifLastChange, OID.ipAdEntIfIndex, OID.arpPhys, OID.hrCpu, OID.hrStType, OID.hrStUnits, OID.hrStSize, OID.hrStUsed]
+        .map(o => snmpWalk(sess, o, lim2)));
+    const ipsOf = {};
+    for (const [ip, idx] of Object.entries(ipIdx)) if (!/^127\./.test(ip)) (ipsOf[num(idx)] = ipsOf[num(idx)] || []).push(ip);
+    const arpOf = {};
+    for (const k of Object.keys(arp)) { const idx = Number(k.split('.')[0]); arpOf[idx] = (arpOf[idx] || 0) + 1; }
+    const upTicks = num(sys[OID.sysUpTime]);
 
     const now = Date.now();
     const prev = lastCounters.get(key);
@@ -266,12 +285,34 @@ async function checkSnmp(c, key) {
         if (dt > 0) { inBps = ((inC - p.in) * 8) / dt; outBps = ((outC - p.out) * 8) / dt; }
       }
       if (p && p.err != null && errC >= p.err) errors = errC - p.err;               // new errors since the last round
+      const mbps = num(hspd[idx]) || (num(spd[idx]) ? Math.round(num(spd[idx]) / 1e6) : null);
+      const lc = num(lastCh[idx]);
       return { index: Number(idx), name: text(name[idx]) || text(descr[idx]), descr: text(descr[idx]), alias: text(alias[idx]),
         type: num(type[idx]), admin: num(admin[idx]) === 1 ? 'up' : 'down', oper: num(oper[idx]) === 1 ? 'up' : 'down',
-        inBps, outBps, inTotal: inC, outTotal: outC, errors };
+        inBps, outBps, inTotal: inC, outTotal: outC, errors,
+        speed: mbps || null, since: lc != null && upTicks != null && upTicks >= lc ? Math.round((upTicks - lc) / 100) : null,
+        ips: ipsOf[Number(idx)] || [], arp: arpOf[Number(idx)] || 0 };
     });
     const allIfaces = ifaces;
     lastCounters.set(key, { t: now, c: counters });
+    // Last hour of traffic per interface (one sample a round, kept in memory; starts again when the collector restarts).
+    const hist = histories.get(key) || new Map();
+    for (const i of ifaces) if (i.inBps != null) {
+      const h = hist.get(i.index) || [];
+      h.push([Math.round(i.inBps / 1000), Math.round(i.outBps / 1000)]);   // kbps
+      while (h.length > HISTORY_POINTS) h.shift();
+      hist.set(i.index, h);
+    }
+    histories.set(key, hist);
+    // CPU / memory from HOST-RESOURCES-MIB (routers and servers that have it).
+    const cpus = Object.values(hrCpu).map(num).filter(v => v != null);
+    const ramIdx = Object.keys(hrType).find(k => String(hrType[k]) === HR_RAM);
+    const host = {
+      cpu: cpus.length ? Math.round(cpus.reduce((a, b) => a + b, 0) / cpus.length) : null,
+      memPct: ramIdx && num(hrSize[ramIdx]) > 0 ? Math.round((num(hrUsed[ramIdx]) / num(hrSize[ramIdx])) * 100) : null,
+      memMB: ramIdx && num(hrSize[ramIdx]) > 0 ? Math.round((num(hrSize[ramIdx]) * (num(hrUnits[ramIdx]) || 1)) / 1048576) : null,
+    };
+    const arpTotal = Object.values(arpOf).reduce((a, b) => a + b, 0);
 
     // Which interfaces to show: the ones listed in config ("interfaces"), else every enabled non-loopback one.
     const want = Array.isArray(c.interfaces) && c.interfaces.length ? c.interfaces : null;
@@ -315,9 +356,13 @@ async function checkSnmp(c, key) {
         uptime: fmtUptime(sys[OID.sysUpTime]), uptimeTicks: num(sys[OID.sysUpTime]), counters64: use64,
         ports: phys.length ? { up: phys.filter(i => i.oper === 'up').length, total: phys.length, enabled: phys.filter(i => i.admin === 'up').length } : null,
         cisco: cisco ? { ...cisco, warnings: undefined } : null,
-        interfaces: ifaces.slice(0, 64).map(i => ({ label: i.label, name: i.name, alias: i.alias, oper: i.oper, required: !!i.required,
+        host: host.cpu != null || host.memPct != null ? host : null,
+        arp: arpTotal || null,
+        interfaces: ifaces.slice(0, 64).map((i, n) => ({ label: i.label, name: i.name, alias: i.alias, oper: i.oper, required: !!i.required,
           inBps: i.inBps == null ? null : Math.round(i.inBps), outBps: i.outBps == null ? null : Math.round(i.outBps),
-          errors: i.errors || 0 })) },
+          errors: i.errors || 0, speed: i.speed || null, since: i.since, ips: (i.ips || []).slice(0, 3), arp: i.arp || 0,
+          // the last hour as kbps pairs, for the first interfaces only (keeps the report small)
+          hist: n < 8 && i.index != null ? (hist.get(i.index) || []) : undefined })) },
     };
   } catch (e) {
     // SNMP silent: is the device at least answering ping?

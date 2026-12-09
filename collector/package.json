@@ -1,6 +1,6 @@
 {
   "name": "hayat-health-collector",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Checks routers / switches / servers / web apps inside the office and reports to asset.hayat.io.vn (System Health)",
   "main": "collector.js",
   "private": true,

@@ -12,7 +12,7 @@ website never connects into the office network.
 
 | Check type | What it tells you | Typical use |
 |---|---|---|
-| `snmp` | Up time, every interface up/down, live traffic (Mbps) | Routers (DrayTek), switches, UPS |
+| `snmp` | Up time, every interface up/down, live traffic (Mbps), link speed, IPs, how long each link has been up, the last hour of traffic, CPU / memory and devices seen (when the device offers them) | Routers (DrayTek), switches, UPS |
 | `ping` | Is it answering, and how fast | Any device, internet (8.8.8.8) |
 | `http` | Does the web page answer, HTTP code, response time | Internal web apps, device admin pages |
 | `tcp`  | Is a port open | Server RDP 3389, SSH 22, file share 445 |

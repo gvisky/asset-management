@@ -755,6 +755,13 @@ select.filter-select {
 .hl-group-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
 .hl-group .hl-grid { padding: 12px; }
 /* Boxes side by side (an office's network devices + its own internet lines); each takes room for its tiles. */
+/* SNMP device (router / switch): the whole row of its box, interfaces as a table */
+.hl-card.hl-wide { grid-column: 1 / -1; }
+.hl-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 12.5px; padding: 4px 0 6px; }
+.hl-iftbl { width: 100%; }
+.hl-iftbl th { font-size: 11px; padding: 4px 10px; }
+.hl-iftbl td { padding: 4px 10px; vertical-align: middle; font-size: 12.5px; }
+.hl-spark { display: block; }
 /* Internet lines: one row per line, a column per collector */
 .hl-lines td, .hl-lines th { padding: 7px 12px; vertical-align: middle; }
 .hl-lines tr.hl-line-first td { border-top: 2px solid var(--border); }
