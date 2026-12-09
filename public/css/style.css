@@ -757,7 +757,8 @@ select.filter-select {
 /* Boxes side by side (an office's network devices + its own internet lines); each takes room for its tiles. */
 /* SNMP device (router / switch): the whole row of its box, interfaces as a table */
 .hl-card.hl-wide { grid-column: 1 / -1; }
-.hl-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 12.5px; padding: 4px 0 6px; }
+.hl-oneline { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 22px; }
+.hl-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 12.5px; }
 .hl-iftbl { width: 100%; }
 .hl-iftbl th { font-size: 11px; padding: 4px 10px; }
 .hl-iftbl td { padding: 4px 10px; vertical-align: middle; font-size: 12.5px; }
@@ -2223,3 +2224,21 @@ body.lbl-widemode .lb-sheet { display: flex; flex-wrap: wrap; gap: 4mm; }
 .sap-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; font-size: 12.5px; color: #334155; line-height: 1.6; }
 .sp-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .sp-pick { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #f1f5f9; }
+
+/* Network map: live status of the internet lines (Monitoring) — a pulsing dot on the ISP device */
+.nm-live .dot { stroke: #fff; stroke-width: 2; }
+.nm-live .ring { fill: none; stroke-width: 2; opacity: 0; }
+.nm-live.up .dot { fill: #16a34a; } .nm-live.up .ring { stroke: #16a34a; animation: nm-pulse 2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.nm-live.warn .dot { fill: #d97706; } .nm-live.warn .ring { stroke: #d97706; animation: nm-pulse 2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.nm-live.down .dot { fill: #dc2626; animation: nm-blink 1s steps(2, start) infinite; }
+.nm-live.stale .dot { fill: #9ca3af; }
+@keyframes nm-pulse { 0% { opacity: .9; transform: scale(.55); } 100% { opacity: 0; transform: scale(1.6); } }
+@keyframes nm-blink { to { opacity: .25; } }
+.nm-live-t { font-size: 11px; text-anchor: middle; font-weight: 600; }
+.nm-live-t.up { fill: #16a34a; } .nm-live-t.warn { fill: #d97706; } .nm-live-t.down { fill: #dc2626; } .nm-live-t.stale { fill: #9ca3af; }
+.nm-live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; background: #9ca3af; }
+.nm-live-dot.up { background: #16a34a; box-shadow: 0 0 0 0 rgba(22,163,74,.6); animation: nm-glow 2s infinite; }
+.nm-live-dot.warn { background: #d97706; } .nm-live-dot.down { background: #dc2626; }
+@keyframes nm-glow { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.55); } 70% { box-shadow: 0 0 0 6px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
+.nm-live-line { margin: 3px 0; }
+@media (prefers-reduced-motion: reduce) { .nm-live .ring, .nm-live.down .dot, .nm-live-dot.up { animation: none; } }

@@ -8,6 +8,27 @@ const NM = (() => {
   const errText = (e, f) => { try { return JSON.parse(e.message).error || f; } catch { return f; } };
   const $ = (id) => document.getElementById(id);
   let D = { site: '', sites: [], devices: [], ports: [], vlans: [], can: {} };
+  // Live status of the internet lines (ISP devices pinged by Monitoring): { device id: { status, checks[] } }.
+  let LIVE = {};
+  const LIVE_COL = { up: '#16a34a', warn: '#d97706', down: '#dc2626', stale: '#9ca3af' };
+  const LIVE_TXT = { up: 'Up', warn: 'Warning', down: 'Down', stale: 'No data' };
+  async function loadLive() {
+    if (D.view === 'ot' || !D.site) { LIVE = {}; return; }
+    try { LIVE = (await apiGet('/api/netmap/live?site=' + encodeURIComponent(D.site))).lines || {}; } catch { return; }
+    renderList(); renderTopo();
+    const box = document.getElementById('nm-live-line');
+    if (box && sel) box.innerHTML = liveLine(sel);
+    else if (sel && LIVE[sel]) renderDevice();   // first load: the panel was drawn before the status came
+  }
+  setInterval(() => { if (!document.hidden) loadLive(); }, 60000);
+  const liveTip = (L) => L.checks.map(c => `${c.from}: ${LIVE_TXT[c.status] || c.status} — ${c.summary}`).join('\n');
+  function liveLine(id) {
+    const L = LIVE[id]; if (!L) return '';
+    const best = L.checks.find(c => c.status === L.status) || L.checks[0];
+    return `<span class="nm-live-dot ${L.status}"></span> Internet line <b style="color:${LIVE_COL[L.status]}">${LIVE_TXT[L.status]}</b>
+      ${best && best.status !== 'stale' ? ` · ${esc(best.summary)}` : ''} · ${L.checks.map(c => `<span title="${esc(c.summary)}">from ${esc(c.from)} <span style="color:${LIVE_COL[c.status]}">●</span></span>`).join(' · ')}
+      · <a href="/system-health.html">Monitoring →</a>`;
+  }
   let mode = 'map';   // map = layers (+ focus) · logical / physical / system = document-style views (netmap-views.js)
   let focus = true, depth = 1, fpos = new Map();   // focus: show only the selected device and what is cabled to it
   let byHost = new Map(), byId = new Map(), portsOf = new Map(), sel = null, view = { x: 0, y: 0, w: 1600, h: 900 }, q = '', portFilter = 'all';
@@ -54,6 +75,7 @@ const NM = (() => {
     $('nm-sub').textContent = D.devices.length ? `${D.view === 'ot' ? '· OT view ' : ''}· ${D.devices.length} devices · ${D.ports.length} ports · ${links().length} links` : '· ports & links';
     if (sel && !byId.has(sel)) sel = null;
     autoPlace(false); renderList(); renderTopo(); renderDevice();
+    loadLive();
     if (!D.devices.length) $('nm-svg').innerHTML = `<text x="800" y="420" text-anchor="middle" font-size="22" fill="#64748b">${D.can.admin ? 'No devices yet — ⬆ Import the implementation document (.docx) or + add devices' : 'No devices yet'}</text>`;
   }
 
@@ -136,7 +158,7 @@ const NM = (() => {
     $('nm-list').innerHTML = [...groups.entries()].sort((a, b) => (TIER[a[0]] ?? 9) - (TIER[b[0]] ?? 9)).map(([r, list]) => `
       <div class="nm-grp${grp === r ? ' on' : ''}" style="--gc:${gcol(r)}"><div class="nm-grp-h" onclick="NM.group(${jsArg(r)})" title="Show this group on the map (click again to show all)">${icon(r, 0, 0, 18, true)} ${esc(r)} <span>${grp === r ? '✕ ' : ''}${list.length}</span></div>
       ${list.sort((a, b) => natural(a.hostname, b.hostname)).map(d => { const s = stats(d); return `<div class="nm-item${sel === d.id ? ' on' : ''}" onclick="NM.select(${d.id}, true)">
-        <b>${esc(d.hostname)}</b>${D.view === 'it' && d.ot_on ? ' <span class="nm-otb" title="Shown to the OT team">OT</span>' : ''}${d.ot_context ? ' <span class="nm-otb ctx" title="Uplink switch, shown so the Kabins connect on the map: only its ports to Kabin switches">uplink</span>' : ''}<div class="text-muted text-sm">${esc(d.alias || d.model || '')}</div>
+        ${LIVE[d.id] ? `<span class="nm-live-dot ${LIVE[d.id].status}" title="${esc(liveTip(LIVE[d.id]))}"></span> ` : ''}<b>${esc(d.hostname)}</b>${D.view === 'it' && d.ot_on ? ' <span class="nm-otb" title="Shown to the OT team">OT</span>' : ''}${d.ot_context ? ' <span class="nm-otb ctx" title="Uplink switch, shown so the Kabins connect on the map: only its ports to Kabin switches">uplink</span>' : ''}<div class="text-muted text-sm">${esc(d.alias || d.model || '')}</div>
         <div class="nm-mini">${s.it ? `<i class="m-dev" title="IT ports">${s.it}</i>` : ''}${s.ot ? `<i class="m-ot" title="OT ports">${s.ot}</i>` : ''}<i class="m-tot">${s.total}</i></div></div>`; }).join('')}</div>`).join('')
       || '<p class="text-muted" style="padding:12px">No devices.</p>';
   }
@@ -337,7 +359,10 @@ const NM = (() => {
         <circle r="30" class="nm-halo"/><circle r="27" class="nm-gring"/>${icon(d.role, 0, 0, 46)}
         <text y="38" class="nm-host">${esc(d.hostname)}</text>
         ${d.alias ? `<text y="51" class="nm-alias">${esc(d.alias.length > 24 ? d.alias.slice(0, 23) + '…' : d.alias)}</text>` : ''}
-        ${s.end ? `<g transform="translate(20,-22)"><rect x="-1" y="-9" width="${String(s.end).length * 7 + 8}" height="14" rx="7" fill="#0891b2"/><text x="3" y="2" class="nm-badge">${s.end}</text></g>` : ''}</g>`;
+        ${s.end ? `<g transform="translate(20,-22)"><rect x="-1" y="-9" width="${String(s.end).length * 7 + 8}" height="14" rx="7" fill="#0891b2"/><text x="3" y="2" class="nm-badge">${s.end}</text></g>` : ''}
+        ${LIVE[d.id] ? (() => { const L = LIVE[d.id], best = L.checks.find(c => c.status === L.status) || {};
+          return `<g class="nm-live ${L.status}" transform="translate(-24,-24)"><title>${esc(liveTip(L))}</title><circle r="11" class="ring"/><circle r="6.5" class="dot"/></g>
+            <text y="${d.alias ? 64 : 51}" class="nm-live-t ${L.status}">${LIVE_TXT[L.status]}${L.status !== 'stale' && best.latency_ms != null && L.status !== 'down' ? ` · ${best.latency_ms} ms` : ''}</text>`; })() : ''}</g>`;
     }
     if (F && orient === 'h') {
       const xs = [...fpos.values()].filter(p => p.side).map(p => p.x).concat([0]), y0 = Math.min(...[...fpos.values()].map(p => p.y)) - 60;
@@ -462,7 +487,7 @@ const NM = (() => {
         <div><div class="nm-dt">${esc(d.hostname)} ${DeviceSpecs.btn(d.model, d.role)}${live(d) ? '' : ' <span class="nm-retired">Retired — not in use</span>'}</div>
           <div class="text-muted text-sm">${esc([d.alias, d.role, d.model].filter(Boolean).join(' · '))}</div>
           <div class="text-sm">${d.mgmt_ip ? `IP <b>${esc(d.mgmt_ip)}</b> · ` : ''}${d.mac ? `MAC <b>${esc(d.mac)}</b> · ` : ''}${esc(d.location || '')}${d.serial ? ` · S/N ${esc(d.serial)}` : ''}${d.service_tag && d.service_tag !== d.serial ? ` · tag ${esc(d.service_tag)}` : ''}</div>
-          ${ipList(d)}${D.view === 'ot' ? (d.ot_context ? '<div class="text-sm text-muted">Uplink switch — only its ports to the Kabin switches are shown.</div>' : '')
+          ${ipList(d)}${LIVE[d.id] ? `<div class="text-sm nm-live-line" id="nm-live-line">${liveLine(d.id)}</div>` : ''}${D.view === 'ot' ? (d.ot_context ? '<div class="text-sm text-muted">Uplink switch — only its ports to the Kabin switches are shown.</div>' : '')
             : `<div class="text-sm"><a href="#" onclick="NM.showInRack();return false">🗄 Show where it is in the racks</a>${d.ot_on ? ' · <span class="nm-otb" title="The OT team sees this switch and everything connected to it">visible to OT</span>' : ''}</div>${d.server_id ? `<div class="text-sm"><a href="/server-inventory.html?view=${d.server_id}">📦 Server Inventory record #${d.server_id}</a></div>` : ''}`}</div>
         <span style="flex:1"></span>
         ${D.can.edit ? `<button class="btn btn-ghost btn-sm" onclick="NM.editDevice(${d.id})">✏️ Device</button>` : ''}

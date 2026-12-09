@@ -370,6 +370,29 @@ router.post('/port/move', wrap(async (req, res) => {
 
 // Port / device history of the map — from the write-once change log (audit_log), same shape as the old net_port_log.
 const LOG_COLS = "id, site, device, port, before_text AS before, after_text AS after, username AS by_user, created_at AS at";
+// ── Live status of the internet lines on the map (Monitoring → 🌐 Internet lines) ───────────────────────────────
+// GET /api/netmap/live?site= → { lines: { <device id>: { status, checks: [{ from, status, summary, latency_ms, age_s }] } } }
+// status = the line's own: up if any collector reaches it (a "down" from one place only is that place's internet).
+// Not in the OT view (OT sees only its switches).
+router.get('/live', wrap(async (req, res) => {
+  if (otView(req)) return res.json({ lines: {} });
+  const site = str(req.query.site, 80);
+  const rows = await all(`SELECT c.net_device_id, c.status, c.summary, c.latency_ms, col.name AS from_name,
+        CAST((julianday('now') - julianday(c.last_seen_at)) * 86400 AS INTEGER) AS age_s
+      FROM health_checks c JOIN net_devices d ON d.id = c.net_device_id JOIN health_collectors col ON col.id = c.collector_id
+      WHERE c.net_device_id IS NOT NULL AND d.site = ? AND col.revoked = 0`, [site]);
+  const lines = {};
+  for (const r of rows) {
+    const st = r.age_s == null || r.age_s > 180 ? 'stale' : r.status;
+    (lines[r.net_device_id] = lines[r.net_device_id] || { checks: [] }).checks.push({ from: r.from_name, status: st, summary: r.summary, latency_ms: r.latency_ms, age_s: r.age_s });
+  }
+  for (const l of Object.values(lines)) {
+    const fresh = l.checks.map(c => c.status).filter(st => st !== 'stale' && st !== 'unknown');
+    l.status = fresh.includes('up') ? 'up' : fresh.includes('warn') ? 'warn' : fresh.includes('down') ? 'down' : 'stale';
+  }
+  res.json({ lines });
+}));
+
 router.get('/log', wrap(async (req, res) => {
   const site = str(req.query.site, 80), dev = str(req.query.device, 80);
   if (otView(req)) {
