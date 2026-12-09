@@ -60,8 +60,9 @@ function renderHealth() {
   const rank = { down: 0, warn: 1, stale: 2, unknown: 3, up: 4 };
   // Internet lines: one table for all collectors (a row per line), not inside the collector cards.
   document.getElementById('hl-lines').innerHTML = linesTable(collectors, checks, colById);
+  document.getElementById('hl-web').innerHTML = webList(checks, colById);
   document.getElementById('hl-sites').innerHTML = collectors.filter(c => !c.revoked || checks.some(ch => ch.collector_id === c.id)).map(col => {
-    const mine = checks.filter(ch => ch.collector_id === col.id && !isLine(ch)).sort((a, b) => (rank[a.shown_status] - rank[b.shown_status]) || a.name.localeCompare(b.name));
+    const mine = checks.filter(ch => ch.collector_id === col.id && !isLine(ch) && !isWeb(ch)).sort((a, b) => (rank[a.shown_status] - rank[b.shown_status]) || a.name.localeCompare(b.name));
     if (!mine.length) return '';
     return `<div class="card" style="margin-bottom:18px">
       <div class="card-header">
@@ -146,6 +147,24 @@ function linesTable(collectors, checks, colById) {
       Down from one place only means that place's own internet, not the line.</div></div>`;
 }
 
+// 🔎 Internet & web checks (ping / http / tcp that are not lines or devices): one line each, under Collectors.
+const isWeb = (c) => !isLine(c) && c.kind !== 'snmp' && !c.server_id;
+function webList(checks, colById) {
+  const list = checks.filter(isWeb);
+  if (!list.length) return '';
+  const rank = { down: 0, warn: 1, stale: 2, unknown: 3, up: 4 };
+  list.sort((a, b) => (rank[a.shown_status] - rank[b.shown_status]) || a.name.localeCompare(b.name));
+  return `<div class="card" style="margin-top:20px">
+    <div class="card-header"><span class="card-title">🔎 Internet &amp; web checks</span>${groupCount(list)}</div>
+    <div class="table-wrap"><table class="hl-lines"><tbody>${list.map(c => {
+      const st = c.shown_status, col = colById.get(c.collector_id) || {};
+      return `<tr title="${hEsc(`${c.kind.toUpperCase()} ${c.target} · ${HL[st] ? HL[st][1] : st} for ${since(c.status_since)}`)}">
+        <td style="white-space:nowrap"><span class="hl-dot" style="display:inline-block;background:${(HL[st] || HL.unknown)[0]}"></span> <b>${hEsc(c.name)}</b></td>
+        <td class="text-sm">${hEsc(st === 'stale' ? `no data ${since(c.last_seen_at)}` : c.summary)}</td>
+        <td class="text-sm text-muted" style="white-space:nowrap">from ${hEsc(col.name || '')}</td></tr>`;
+    }).join('')}</tbody></table></div></div>`;
+}
+
 // A collector's other checks in boxes: 🖧 Network devices (SNMP) · 🔎 Internet & web checks (ping / http / tcp).
 function groupBox(g) {
   return `<div class="hl-group" style="--n:${g.items.length}">
@@ -200,25 +219,30 @@ function snmpWide(ch) {
     host.memPct != null ? ['Memory', `${bar(host.memPct, 90)} ${host.memPct}%${host.memMB ? ` <span class="text-muted">of ${host.memMB} MB</span>` : ''}`] : null,
   ].filter(Boolean);
   const ifaces = Array.isArray(d.interfaces) ? d.interfaces : [];
+  // Columns the device has no data for (old collector, or not offered) are left out.
+  const has = { ip: ifaces.some(i => (i.ips || []).length), speed: ifaces.some(i => i.speed), since: ifaces.some(i => i.since != null),
+    hist: ifaces.some(i => Array.isArray(i.hist)), err: ifaces.some(i => i.errors) };
   const rows = ifaces.map(i => {
     const ok = i.oper === 'up';
     const c = ok ? (i.errors >= 100 ? '#d97706' : '#16a34a') : (i.required ? '#dc2626' : '#9ca3af');
     return `<tr><td style="white-space:nowrap"><span class="hl-dot" style="display:inline-block;background:${c}"></span> <b>${hEsc(i.label)}</b>${i.alias && i.label === i.name ? ` <span class="text-muted">${hEsc(i.alias)}</span>` : ''}</td>
-      <td class="text-sm">${hEsc((i.ips || []).join(', ')) || '<span class="text-muted">—</span>'}</td>
-      <td class="text-sm">${ok ? fmtSpeed(i.speed) : `<span style="color:${c}">${i.oper === 'missing' ? 'not found' : 'down'}</span>`}</td>
-      <td class="text-sm" title="${ok ? 'Up' : 'Down'} since the last change of state">${i.since == null ? '—' : ok ? fmtDur(i.since) : `<span class="text-muted">down ${fmtDur(i.since)}</span>`}</td>
-      <td class="hl-rate">${ok ? `↓ ${mbps(i.inBps)}bps` : ''}</td><td class="hl-rate">${ok ? `↑ ${mbps(i.outBps)}bps` : ''}</td>
-      <td>${ok ? spark(i.hist) : ''}</td>
-      <td class="text-sm">${i.errors ? `<span style="color:#d97706" title="Errors in the last minute">${i.errors} err</span>` : ''}</td></tr>`;
+      ${has.ip ? `<td class="text-sm">${hEsc((i.ips || []).join(', ')) || '<span class="text-muted">—</span>'}</td>` : ''}
+      ${has.speed ? `<td class="text-sm">${ok ? fmtSpeed(i.speed) : ''}</td>` : ''}
+      ${has.since ? `<td class="text-sm" title="${ok ? 'Up' : 'Down'} since the last change of state">${i.since == null ? '—' : ok ? fmtDur(i.since) : `<span class="text-muted">down ${fmtDur(i.since)}</span>`}</td>` : ''}
+      <td class="hl-rate">${ok ? `↓ ${mbps(i.inBps)}bps` : `<span style="color:${c}">${i.oper === 'missing' ? 'not found' : 'down'}</span>`}</td><td class="hl-rate">${ok ? `↑ ${mbps(i.outBps)}bps` : ''}</td>
+      ${has.hist ? `<td>${ok ? spark(i.hist) : ''}</td>` : ''}
+      ${has.err ? `<td class="text-sm">${i.errors ? `<span style="color:#d97706" title="Errors in the last minute">${i.errors} err</span>` : ''}</td>` : ''}</tr>`;
   }).join('');
   const inv = ch.server;
+  // One line: name · summary · facts … status
+  const sum = st === 'stale' ? `No report for ${since(ch.last_seen_at)} — last: ${ch.summary}` : ch.summary;
   return `<div class="hl-card hl-wide hl-${st}" style="--hl:${color}" data-status="${st}">
-    <div class="hl-head"><span class="hl-name">${hEsc(ch.name)}</span>${pill(st)}</div>
-    <div class="hl-summary">${hEsc(st === 'stale' ? `No report for ${since(ch.last_seen_at)} — last: ${ch.summary}` : ch.summary) || '&nbsp;'}</div>
-    ${facts.length ? `<div class="hl-facts">${facts.map(([k, v]) => `<span><span class="text-muted">${k}</span> <b>${v}</b></span>`).join('')}</div>` : ''}
+    <div class="hl-oneline"><span class="hl-name">${hEsc(ch.name)}</span>
+      <span class="hl-facts">${sum && st !== 'up' ? `<span>${hEsc(sum)}</span>` : ''}${facts.map(([k, v]) => `<span><span class="text-muted">${k}</span> <b>${v}</b></span>`).join('')}</span>
+      <span style="margin-left:auto">${pill(st)}</span></div>
     ${d.cisco ? ciscoBlock(d.cisco, inv) : ''}
-    ${rows ? `<div class="table-wrap"><table class="hl-iftbl"><thead><tr><th>Interface</th><th>IP</th><th>Speed</th><th>Up for</th><th>↓ now</th><th>↑ now</th>
-      <th>Last hour <span class="text-muted" style="font-weight:400;text-transform:none">(<span style="color:#1a56db">↓</span> <span style="color:#16a34a">↑</span>)</span></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+    ${rows ? `<div class="table-wrap"><table class="hl-iftbl"><thead><tr><th>Interface</th>${has.ip ? '<th>IP</th>' : ''}${has.speed ? '<th>Speed</th>' : ''}${has.since ? '<th>Up for</th>' : ''}<th>↓ now</th><th>↑ now</th>
+      ${has.hist ? '<th>Last hour <span class="text-muted" style="font-weight:400;text-transform:none">(<span style="color:#1a56db">↓</span> <span style="color:#16a34a">↑</span>)</span></th>' : ''}${has.err ? '<th></th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` : ''}
     ${ch.server_id ? `<div class="hl-meta">🗄 <a href="/server-inventory.html?view=${ch.server_id}">Server Inventory record</a>${inv && inv.brand_model ? ` · ${hEsc(inv.brand_model)}` : ''}</div>` : ''}
     <div class="hl-foot"><span>${hEsc(ch.kind.toUpperCase())} · ${hEsc(ch.target)}${d.sysName ? ` · ${hEsc(d.sysName)}` : ''}</span><span title="Status since ${localTime(ch.status_since)}">${HL[st] ? HL[st][1] : st} for ${since(ch.status_since)}</span></div>
   </div>`;
