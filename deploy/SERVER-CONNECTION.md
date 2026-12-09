@@ -56,6 +56,7 @@ the internet.
 | Code | `/DATA/asset-management` (git clone of `gvisky/asset-management`, branch `main`) | Data drive, not the OS drive |
 | Docker project | `asset-management` (`deploy/docker-compose.yml`) | Own network; `docker compose …` is run in `deploy/` |
 | App container | `asset-management`, image `asset-management:latest`, Node.js on port 3000 | `restart: unless-stopped`; health check every 30 s |
+| Collector container | `asset-collector`, image `asset-collector:latest` (`collector/Dockerfile`) | Started when `.env` has `collector` in `COMPOSE_PROFILES`; System Health checks every minute, reports to `http://app:3000`; settings `deploy/collector/config.json` (never committed). See `MONITORING-ON-SERVER.md` |
 | Tunnel container | `asset-cloudflared`, image `cloudflare/cloudflared:latest` | Started because `.env` has `COMPOSE_PROFILES=tunnel` |
 | Cloudflare Tunnel | Tunnel **"asset"** (Zero Trust → Networks → Tunnels) | Public hostname `asset.hayat.io.vn` → `http://app:3000` |
 | Database | **SQLite file** `deploy/data/assets.db` (inside the container: `/data/assets.db`) | Moved from Turso on 2026-11-23 (51 tables, 11 212 rows) |

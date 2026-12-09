@@ -35,6 +35,25 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
 
+  # System Health collector on this server (COMPOSE_PROFILES=tunnel,collector in .env): pings the internet lines and
+  # checks the office devices (DrayTek / Cisco by SNMP, web pages) every minute, all day, and reports to the app
+  # over this project's network (http://app:3000). Settings: deploy/collector/config.json (key + SNMP passwords,
+  # never committed). Devices see the server's own IP as the one asking (set it as SNMP Manager Host).
+  collector:
+    build:
+      context: ../collector
+    image: asset-collector:latest
+    container_name: asset-collector
+    restart: unless-stopped
+    volumes:
+      - ./collector:/config               # config.json in, targets-cache.json out
+    cap_add: [NET_RAW]                    # ping
+    depends_on: [app]
+    profiles: ["collector"]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
   # Option A — its own Cloudflare Tunnel (COMPOSE_PROFILES=tunnel in .env).
   # Option B — reuse the ETL stack's tunnel: see docker-compose.shared-tunnel.yml.
   cloudflared:

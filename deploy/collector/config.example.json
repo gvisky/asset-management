@@ -1,0 +1,8 @@
+{
+  "server": "http://app:3000",
+  "key": "hc_PASTE_THE_FACTORY_SERVER_COLLECTOR_KEY",
+  "intervalSeconds": 60,
+  "checks": [
+    { "name": "Internet line · HCM LEASE LINE (HCM office)", "type": "ping", "host": "171.249.164.37", "count": 5, "slowMs": 150 }
+  ]
+}

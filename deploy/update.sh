@@ -9,7 +9,7 @@ if [ "${1:-}" != "--no-pull" ]; then git -C .. pull --ff-only; fi
 export APP_COMMIT="$(git -C .. rev-parse --short HEAD)"
 echo "▶ Building asset-management ${APP_COMMIT} …"
 mkdir -p backups data
-docker compose build app
+docker compose build            # the app, and the collector when COMPOSE_PROFILES has "collector"
 docker compose up -d --remove-orphans
 mkdir -p backups data
 

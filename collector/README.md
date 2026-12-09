@@ -1,5 +1,8 @@
 # Hayat System Health collector
 
+> **On the app's server instead of a PC:** the collector can run as a container next to the app, all day, with no
+> office PC needed. See `deploy/MONITORING-ON-SERVER.md`.
+
 A small program for an **always-on PC or VM inside the office**. Every minute it checks the
 router, switches, servers and internal web apps listed in `config.json`, then sends the results
 to **https://asset.hayat.io.vn → System Health**.
