@@ -755,6 +755,10 @@ select.filter-select {
 .hl-group-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
 .hl-group .hl-grid { padding: 12px; }
 /* Boxes side by side (an office's network devices + its own internet lines); each takes room for its tiles. */
+/* Internet lines: one row per line, a column per collector */
+.hl-lines td, .hl-lines th { padding: 7px 12px; vertical-align: middle; }
+.hl-lines tr.hl-line-first td { border-top: 2px solid var(--border); }
+.hl-lines .hl-pill { font-size: 10.5px; }
 .hl-row { display: flex; flex-wrap: wrap; gap: 14px; margin: 14px 16px; }
 .hl-row > .hl-group { margin: 0; flex: var(--n, 1) 1 340px; min-width: 0; }
 .hl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; padding: 16px; align-items: start; }
