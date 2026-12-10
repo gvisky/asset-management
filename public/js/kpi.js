@@ -99,16 +99,5 @@ async function load() {
   render();
 }
 
-async function editYears() {
-  const y = kData.depreciationYears;
-  const txt = prompt('Depreciation years per country (straight-line). Format: default=5, Vietnam=5, Thailand=5, Malaysia=5',
-    Object.entries(y).map(([k, v]) => `${k}=${v}`).join(', '));
-  if (txt == null) return;
-  const body = {};
-  for (const part of txt.split(',')) { const [k, v] = part.split('=').map(s => (s || '').trim()); if (k && v) body[k] = Number(v); }
-  try { await apiPut('/api/kpi/depreciation-years', body); showToast('Depreciation years saved'); load(); }
-  catch (e) { let m = 'Could not save'; try { m = JSON.parse(e.message).error || m; } catch {} showToast(m, 'error'); }
-}
-
 // Depreciation years are edited in Settings (phase 4).
 document.addEventListener('DOMContentLoaded', () => { document.getElementById('kpi-dep-btn').addEventListener('click', () => { location.href = '/settings.html#st-assets'; }); load(); });

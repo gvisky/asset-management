@@ -837,7 +837,6 @@ const FAMILIES = [[/CT5520/i, 'Cisco 5520 WLC'], [/AP2802/i, 'Cisco AP 2802E (in
   [/R740/i, 'Dell PowerEdge R740 / R740xd'], [/DD-?6300|DATA DOMAIN/i, 'Dell Data Domain DD6300'], [/E560|VXRAIL|hội tụ/i, 'Dell VxRail E560'], [/XG\s*-?\s*210|SOPHOS/i, 'Sophos XG 210'], [/PA[- ]?440/i, 'Palo Alto PA-440'],
   [/VNPT|VIETTEL|LEASE/i, 'ISP lease-line router']];
 const familyOf = (t) => (FAMILIES.find(([re]) => re.test(String(t || ''))) || [, ''])[1];
-router.get('/inventory-check', wrap(async (req, res) => res.json(await inventoryCheck(str(req.query.site, 80)))));
 async function inventoryCheck(site) {
   const equip = await all('SELECT part, description, qty FROM net_equipment WHERE site = ?', [site]);
   const devs = await all('SELECT id, hostname, model, serial, service_tag, server_id, role FROM net_devices WHERE site = ?', [site]);
