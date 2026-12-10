@@ -29,9 +29,15 @@ const ENTRA_LAST_SQL = "(SELECT COALESCE(MAX(d.last_sign_in), '') FROM devices d
 // No sign of life anywhere for 90+ days: AD logon, Intune check-in and Entra sign-in all older (or none).
 const INACTIVE_SQL = `(p.ad_seen_at IS NOT NULL AND ${NOT_RESOURCE_SQL} AND p.status <> 'deleted'
       AND MAX(COALESCE(p.ad_last_logon, ''), ${INTUNE_LAST_SQL}, ${ENTRA_LAST_SQL}) < datetime('now', '-90 days'))`;
+// Holds an Active asset (asset AD Name = the part of the email before @) but has never confirmed on My devices.
+const UNCONFIRMED_SQL = `(p.status <> 'deleted' AND instr(p.email, '@') > 0
+      AND EXISTS (SELECT 1 FROM assets a WHERE a.deleted_at IS NULL AND a.status = 'Active' AND a.ad_name <> ''
+                  AND LOWER(a.ad_name) = LOWER(substr(p.email, 1, instr(p.email, '@') - 1)))
+      AND NOT EXISTS (SELECT 1 FROM confirm_links c WHERE c.person_id = p.id AND c.confirmed_at IS NOT NULL))`;
 const AD_COND = {
   missing: AD_MISSING_SQL, stale: AD_STALE_SQL, never: AD_NEVER_SQL, inactive: INACTIVE_SQL, resource: 'p.ad_resource = 1',
-  attention: `(${AD_MISSING_SQL} OR ${AD_STALE_SQL} OR ${AD_NEVER_SQL} OR ${INACTIVE_SQL})`,
+  unconfirmed: UNCONFIRMED_SQL,
+  attention: `(${AD_MISSING_SQL} OR ${AD_STALE_SQL} OR ${AD_NEVER_SQL} OR ${INACTIVE_SQL} OR ${UNCONFIRMED_SQL})`,
 };
 
 router.use(requireAuth);
@@ -244,6 +250,7 @@ router.get('/summary', wrap(async (req, res) => {
   const attention = {
     total: await cnt(AD_COND.attention),
     missing: await cnt(AD_MISSING_SQL), stale: await cnt(AD_STALE_SQL), never: await cnt(AD_NEVER_SQL), inactive: await cnt(INACTIVE_SQL),
+    unconfirmed: await cnt(UNCONFIRMED_SQL),
     byCountry: (await all(`SELECT p.country AS country, COUNT(*) AS c FROM personnel p ${and} ${AD_COND.attention} GROUP BY p.country`, params))
       .reduce((a, r) => { a[r.country || 'Unknown'] = Number(r.c); return a; }, {}),
     adLoaded: !!(await getMeta('ad_last_import')),
