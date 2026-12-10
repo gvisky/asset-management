@@ -1,4 +1,5 @@
 const express = require('express');
+const DIFF = require('../lib/diff');   // what changed, for the audit log
 const router = express.Router();
 const { get, all, run, audit } = require('../db/database');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -119,7 +120,8 @@ router.put('/:id', requireRole('admin', 'editor'), wrap(async (req, res) => {
      b.notes ?? lic.notes, b.purchase_date ?? lic.purchase_date, b.renewal_date ?? lic.renewal_date,
      b.cost ?? lic.cost, country, b.department ?? lic.department ?? '', req.params.id]);
   const updated = await get('SELECT * FROM licenses WHERE id = ?', [req.params.id]);
-  await audit(req.user, 'LICENSE', null, `Updated license "${updated.name}"`);
+  const what = DIFF.line(lic, updated, { labels: DIFF.LICENSE_LABELS, skip: ['license_key'] });   // never the key itself
+  await audit(req.user, 'LICENSE', null, `Updated license "${updated.name}"${what ? ` — ${what}` : ''}`);
   res.json(updated);
 }));
 

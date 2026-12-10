@@ -1,4 +1,5 @@
 const express = require('express');
+const DIFF = require('../lib/diff');   // what changed, for the audit log
 const router = express.Router();
 const { get, all, run, batch, audit, notify } = require('../db/database');
 const OTImport = require('../lib/ot-import');
@@ -657,7 +658,7 @@ router.put('/:id', requireRole('admin', 'editor'), wrap(async (req, res) => {
     `UPDATE servers SET ${setFields.map(c => c + ' = ?').join(', ')} WHERE id = ? AND deleted_at IS NULL`,
     [...setVals, req.params.id]);
   const updated = await get('SELECT * FROM servers WHERE id = ?', [req.params.id]);
-  await OTA.logServer(req.user, existing, updated, { action: 'UPDATE', details: `Updated server "${updated.hostname || updated.asset_code || 'untitled'}"` });   // one row
+  await OTA.logServer(req.user, existing, updated, { action: 'UPDATE', details: `Updated server "${updated.hostname || updated.asset_code || 'untitled'}"${(w => (w ? ` — ${w}` : ''))(DIFF.line(existing, updated, { labels: DIFF.SERVER_LABELS }))}` });   // one row
   res.json(updated);
 }));
 

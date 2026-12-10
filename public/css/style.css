@@ -2063,6 +2063,12 @@ tr.lk-on > td { background: #eff6ff !important; }
 .ac-chk { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: #475569; }
 .ac-table td { vertical-align: top; } .ac-txt { font-size: 13px; max-width: 720px; word-break: break-word; }
 .ac-area { font-size: 12px; font-weight: 600; color: var(--ac); white-space: nowrap; } .ac-act { font-size: 11px; color: #94a3b8; margin-top: 1px; }
+tr.ac-grp { cursor: pointer; } tr.ac-grp:hover td { background: #f8fafc; } tr.ac-grp.open td { background: #f1f5f9; }
+.ac-tog { display: inline-block; width: 12px; color: #64748b; }
+tr.ac-child td { background: #fbfcfd; font-size: 12.5px; } tr.ac-child td:first-child { padding-left: 26px; }
+.ac-chg { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+.ac-chg span { font-size: 12px; background: #f1f5f9; border-radius: 6px; padding: 1px 7px; }
+.ac-chg s { color: #b91c1c; text-decoration: line-through; } .ac-chg ins { color: #15803d; text-decoration: none; font-weight: 600; }
 tr.ac-bad td { background: #fef2f2; } tr.ac-health td:first-child, tr.ac-portlog td:first-child, tr.ac-ot td:first-child, tr.ac-scan td:first-child { box-shadow: inset 3px 0 0 #cbd5e1; }
 #ov-grid { align-items: start; }
 #ov-grid2 { align-items: start; } #ov-grid2 #alert-box:empty { display: none; }

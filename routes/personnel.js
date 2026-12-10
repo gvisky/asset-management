@@ -1,4 +1,5 @@
 const express = require('express');
+const DIFF = require('../lib/diff');   // what changed, for the audit log
 const XLSX = require('xlsx');
 const router = express.Router();
 const { get, all, run, batch, audit, notify, getMeta, setMeta, errorText } = require('../db/database');
@@ -429,7 +430,8 @@ router.put('/:id', wrap(async (req, res) => {
   await run(`UPDATE personnel SET ${sets.join(', ')} WHERE id = ?`, [...params, req.params.id]);
 
   const updated = await get('SELECT * FROM personnel WHERE id = ?', [req.params.id]);
-  await audit(req.user, 'PERSONNEL', updated.id, `Updated personnel "${updated.display_name}" (${updated.country})`);
+  const what = DIFF.line(row, updated, { labels: DIFF.PERSON_LABELS, skip: ['touched'] });
+  await audit(req.user, 'PERSONNEL', updated.id, `Updated personnel "${updated.display_name}" (${updated.country})${what ? ` — ${what}` : ''}`);
   await notify({ audience: 'all', country: updated.country, scope: 'personnel', level: 'info',
     message: `${req.user.full_name} updated ${updated.display_name} [${updated.country}] in User Inventory.` });
   res.json(updated);

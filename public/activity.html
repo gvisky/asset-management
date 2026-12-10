@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Audit log &amp; activities — Hayat IT</title>
-  <link rel="stylesheet" href="/css/style.css?v=20261204f">
+  <link rel="stylesheet" href="/css/style.css?v=20261210b">
 </head>
 <body>
 
@@ -58,6 +58,7 @@
         <select class="filter-select" id="ac-user"><option value="">All users</option></select>
         <input class="filter-select" id="ac-from" type="date" title="From">
         <input class="filter-select" id="ac-to" type="date" title="To">
+        <label class="text-sm ac-chk" title="One line per person per day — click it to see each activity"><input type="checkbox" id="ac-group" checked> Group by user &amp; day</label>
         <label class="text-sm ac-chk" title="Opening pages — many lines"><input type="checkbox" id="ac-views"> Page visits</label>
         <label class="text-sm ac-chk" title="Rows copied from the old port log and OT log — they repeat old entries of the main log"><input type="checkbox" id="ac-detail"> Old copied logs</label>
         <button class="btn btn-ghost btn-sm" id="ac-reset">Reset</button>
@@ -74,6 +75,6 @@
 <script src="/js/shell.js?v=20261204a"></script>
 <script src="/js/auth.js?v=20261124a"></script>
 <script src="/js/app.js?v=20261210a"></script>
-<script src="/js/activity-log.js?v=20261124h"></script>
+<script src="/js/activity-log.js?v=20261210a"></script>
 </body>
 </html>
