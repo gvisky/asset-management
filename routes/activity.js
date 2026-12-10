@@ -2,7 +2,7 @@
 
    Since the write-once change log (lib/changelog.js) every change is ONE row of audit_log — Network map device / port
    lines and OT changes (with before / after for restore) included. Other sources merged here:
-     health_events  monitoring status changes (system, no user)
+     health_events  monitoring status changes (system, no user) — only the LATEST change of each check
      qr_scans       every QR label / stocktake scan
    Rows copied from the old tables (legacy = 'portlog' | 'ot') repeat old audit entries, so they are shown only with
    ?detail=1 — except the old device-level Network map lines (device added / edited …), which exist only there.
@@ -45,7 +45,8 @@ function source(q) {
     `SELECT CASE WHEN COALESCE(legacy, '') = '' THEN 'audit' ELSE legacy END AS src, id, created_at AS at, COALESCE(username, '') AS who, COALESCE(action, '') AS action,
        COALESCE(details, '') AS text, COALESCE(ip, '') AS ip, asset_id, COALESCE(ot, 0) AS ot FROM audit_log
        WHERE ${q.views === '1' ? '1 = 1' : "action <> 'VIEW'"}${q.detail === '1' ? '' : " AND (COALESCE(legacy, '') = '' OR (legacy = 'portlog' AND ref_type = 'device' AND after_text <> 'device deleted'))"}`,
-    `SELECT 'health', id, created_at, 'system', 'STATUS', COALESCE(name, '') || ': ' || COALESCE(from_status, '?') || ' → ' || COALESCE(to_status, '?') || CASE WHEN COALESCE(summary, '') <> '' THEN ' — ' || summary ELSE '' END, '', NULL, 0 FROM health_events`,
+    `SELECT 'health', id, created_at, 'system', 'STATUS', COALESCE(name, '') || ': ' || COALESCE(from_status, '?') || ' → ' || COALESCE(to_status, '?') || CASE WHEN COALESCE(summary, '') <> '' THEN ' — ' || summary ELSE '' END, '', NULL, 0
+       FROM health_events WHERE id IN (SELECT MAX(id) FROM health_events GROUP BY collector_id, check_key)`,   // the latest change per check only
     `SELECT 'scan', id, scanned_at, COALESCE(scanned_by, ''), 'SCAN', 'Scanned ' || COALESCE(code, '') || ' (' || COALESCE(source, '') || CASE WHEN COALESCE(result, '') <> '' THEN ', ' || result ELSE '' END || ')', COALESCE(ip, ''), asset_id, 0 FROM qr_scans`,
   ];
   return `(SELECT *, ${AREA_SQL} AS area FROM (${parts.join(' UNION ALL ')}))`;

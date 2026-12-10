@@ -1557,6 +1557,7 @@ async function migrate() {
   // A check that comes from a Server Inventory device (auto-monitored network devices, e.g. Cisco switches) keeps its record id.
   const ckcols = (await backend.all('PRAGMA table_info(health_checks)')).map(c => c.name);
   if (!ckcols.includes('server_id')) await backend.run('ALTER TABLE health_checks ADD COLUMN server_id INTEGER DEFAULT NULL');
+  await backend.run('CREATE INDEX IF NOT EXISTS idx_health_events_check ON health_events (collector_id, check_key, id)');
   // Server Inventory devices each collector monitors by SNMP (picked by IT on the Monitoring page). The SNMP
   // passwords never come here: "profile" names a set of SNMP settings kept in the collector's own config.json.
   await backend.script(`
