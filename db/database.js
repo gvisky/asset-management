@@ -1161,6 +1161,8 @@ async function migrate() {
   for (const col of ['status_filter', 'department', 'asset_type']) {
     if (!stcols.includes(col)) await backend.run(`ALTER TABLE stocktakes ADD COLUMN ${col} TEXT DEFAULT ''`);
   }
+  // A newer stocktake of the same place + filters replaces this one (older ones go to "earlier" in the list).
+  if (!stcols.includes('replaced_by')) await backend.run('ALTER TABLE stocktakes ADD COLUMN replaced_by INTEGER DEFAULT NULL');
   await backend.script(`CREATE TABLE IF NOT EXISTS qr_prints (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       asset_id    INTEGER NOT NULL,

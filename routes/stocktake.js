@@ -14,6 +14,9 @@
 
    GET  /api/stocktake                      campaigns (your countries)
    POST /api/stocktake                      { name, country, site }            admin / editor
+                                            A stocktake of the same place + filters as older ones replaces them:
+                                            older OPEN ones are closed (their result is kept) and every older one
+                                            gets replaced_by = the new id, so the list shows only the newest per place.
    GET  /api/stocktake/:id                  campaign + expected assets + scans
    POST /api/stocktake/:id/scan             { code, note }                     admin / editor
    POST /api/stocktake/:id/move/:assetId    record the asset at this campaign's country / site
@@ -66,11 +69,34 @@ async function campaign(req, res) {
   return t;
 }
 
+// "Same stocktake": same country, Vietnam site and filters (status / department / asset type).
+const scopeKey = (t) => [t.country, t.site, t.status_filter, t.department, t.asset_type].map(v => String(v || '').trim().toLowerCase()).join('|');
+
+// Close a campaign: snapshot found / elsewhere / outside / unknown / missing into result.
+async function closeCampaign(t, replacedBy) {
+  const e = expectedSql(t);
+  const expected = await all(`SELECT id FROM assets WHERE ${e.sql}`, e.params);
+  const scans = await all('SELECT asset_id, result FROM stocktake_scans WHERE stocktake_id = ?', [t.id]);
+  const scanned = new Set(scans.filter(s => s.asset_id).map(s => s.asset_id));
+  const missing = expected.filter(a => !scanned.has(a.id)).map(a => a.id);
+  const result = { expected: expected.length, found: scans.filter(s => s.result === 'found').length,
+    elsewhere: scans.filter(s => s.result === 'elsewhere').length, outside: scans.filter(s => s.result === 'outside').length,
+    unknown: scans.filter(s => s.result === 'unknown').length,
+    missing: missing.length, missingIds: missing };
+  // Closed only because a newer one of the same place started: not a finished count (the KPI skips it).
+  if (replacedBy) result.replacedBy = replacedBy;
+  await run("UPDATE stocktakes SET status = 'closed', closed_at = datetime('now'), expected = ?, result = ? WHERE id = ?",
+    [expected.length, JSON.stringify(result), t.id]);
+  return result;
+}
+
+// List: every campaign (newest first) with scope = its place + filters; the page shows the newest per scope and
+// folds the others ("earlier").
 router.get('/', wrap(async (req, res) => {
   const cs = countrySql(req, 'country', '');
   const list = await all(`SELECT t.*, (SELECT COUNT(*) FROM stocktake_scans s WHERE s.stocktake_id = t.id) AS scans
-      FROM stocktakes t ${cs.clause ? 'WHERE ' + cs.clause : ''} ORDER BY t.id DESC LIMIT 100`, cs.params);
-  for (const t of list) { try { t.result = t.result ? JSON.parse(t.result) : null; } catch { t.result = null; } }
+      FROM stocktakes t ${cs.clause ? 'WHERE ' + cs.clause : ''} ORDER BY t.id DESC LIMIT 300`, cs.params);
+  for (const t of list) { try { t.result = t.result ? JSON.parse(t.result) : null; } catch { t.result = null; } if (t.result) delete t.result.missingIds; t.scope = scopeKey(t); }
   res.json(list);
 }));
 
@@ -87,8 +113,18 @@ router.post('/', requireRole('admin', 'editor'), wrap(async (req, res) => {
   if (!expected) return res.status(400).json({ error: 'No asset matches this country / site / filter' });
   const r = await run('INSERT INTO stocktakes (name, country, site, status_filter, department, asset_type, expected, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     [name, country, site, f.status_filter, f.department, f.asset_type, expected, req.user.username]);
-  await audit(req.user, 'STOCKTAKE', null, `Started stocktake "${name}" (${expected} assets expected)`);
-  res.status(201).json({ id: Number(r.lastInsertRowid), name, expected });
+  const id = Number(r.lastInsertRowid);
+  // Keep the newest: older stocktakes of the same place + filters are replaced (open ones closed, result kept).
+  const older = (await all('SELECT * FROM stocktakes WHERE id <> ? AND country = ? AND replaced_by IS NULL', [id, country]))
+    .filter(t => scopeKey(t) === scopeKey(f));
+  const closed = [];
+  for (const t of older) {
+    if (t.status === 'open') { await closeCampaign(t, id); closed.push(t.name); }
+    await run('UPDATE stocktakes SET replaced_by = ? WHERE id = ?', [id, t.id]);
+  }
+  await audit(req.user, 'STOCKTAKE', null, `Started stocktake "${name}" (${expected} assets expected)${older.length
+    ? ` — replaces ${older.length} earlier one(s) of the same place${closed.length ? `, closed: ${closed.join(', ')}` : ''}` : ''}`);
+  res.status(201).json({ id, name, expected, replaced: older.length, closed: closed.length });
 }));
 
 // Choices for "New stocktake": departments and asset types (with counts) of a country / site.
@@ -312,17 +348,7 @@ router.post('/:id/move/:assetId', requireRole('admin', 'editor'), wrap(async (re
 router.post('/:id/close', requireRole('admin', 'editor'), wrap(async (req, res) => {
   const t = await campaign(req, res); if (!t) return;
   if (t.status !== 'open') return res.status(400).json({ error: 'Already closed' });
-  const e = expectedSql(t);
-  const expected = await all(`SELECT id FROM assets WHERE ${e.sql}`, e.params);
-  const scans = await all('SELECT asset_id, result FROM stocktake_scans WHERE stocktake_id = ?', [t.id]);
-  const scanned = new Set(scans.filter(s => s.asset_id).map(s => s.asset_id));
-  const missing = expected.filter(a => !scanned.has(a.id)).map(a => a.id);
-  const result = { expected: expected.length, found: scans.filter(s => s.result === 'found').length,
-    elsewhere: scans.filter(s => s.result === 'elsewhere').length, outside: scans.filter(s => s.result === 'outside').length,
-    unknown: scans.filter(s => s.result === 'unknown').length,
-    missing: missing.length, missingIds: missing };
-  await run("UPDATE stocktakes SET status = 'closed', closed_at = datetime('now'), expected = ?, result = ? WHERE id = ?",
-    [expected.length, JSON.stringify(result), t.id]);
+  const result = await closeCampaign(t);
   await audit(req.user, 'STOCKTAKE', null, `Closed stocktake "${t.name}": ${result.found} found, ${result.missing} missing, ${result.elsewhere} elsewhere, ${result.unknown} unknown`);
   res.json({ ok: true, result });
 }));

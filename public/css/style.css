@@ -918,6 +918,8 @@ tr.au-click:hover > td { background: #f1f5f9; }
 .st-list { display: flex; flex-direction: column; }
 .st-item { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--border); color: inherit; text-decoration: none; flex-wrap: wrap; }
 .st-item:hover { background: #f8fafc; }
+.st-item.st-old { opacity: .75; padding-left: 34px; background: #fafbfc; }
+.st-earlier { padding: 4px 18px 8px; font-size: 12.5px; }
 .st-prog { min-width: 260px; flex: 0 1 420px; }
 .st-prog .mb, .st-big .mb { height: 8px; border-radius: 4px; background: #e2e8f0; overflow: hidden; margin-bottom: 4px; }
 .st-prog .mb i, .st-big .mb i { display: block; height: 100%; background: #16a34a; }
