@@ -35,7 +35,6 @@ function daysSince(v) {
   const t = Date.parse(String(v || '').trim().replace(' ', 'T'));
   return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 86400000)) : '';
 }
-const yesNo = (v) => (v === 1 ? 'Yes' : v === 0 ? 'No' : '');
 const ISSUE_LABEL = { duplicate: 'Duplicate (same serial)', conflict: 'Two SAP assets, same serial', sap_desc: 'SAP description names another serial' };
 const issuesOf = (v) => { try { const a = v ? JSON.parse(v) : []; return Array.isArray(a) ? a : []; } catch { return []; } };
 const isTeam = (req, ...teams) => !!(req.user && teams.includes(req.user.team));

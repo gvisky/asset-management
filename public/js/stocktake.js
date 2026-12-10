@@ -11,21 +11,38 @@ function stSiteLabel(t) { return t.country + (t.site ? ' · ' + t.site : ''); }
 function stFilter(t) { return [t.status_filter, t.asset_type, t.department].filter(Boolean).map(stEsc).join(' · '); }
 const stIsAdmin = () => !!(window.CURRENT_USER && window.CURRENT_USER.role === 'admin');
 
+// The list: one row per place + filters (the newest stocktake); older ones of the same place are folded under
+// "Earlier (n)" — a new stocktake of the same place replaces them (routes/stocktake.js).
+let stList = [];
+const stOpenEarlier = new Set();
+function stRow(t, older) {
+  const done = t.result ? t.result.found + t.result.elsewhere : t.scans;
+  const pct = t.expected ? Math.min(100, Math.round(done / t.expected * 100)) : 0;
+  const repl = t.replaced_by ? ` <span class="badge" title="A newer stocktake of the same place replaced it">replaced by #${t.replaced_by}</span>` : '';
+  return `<a class="st-item${older ? ' st-old' : ''}" href="#${t.id}" onclick="openTake(${t.id}); return false">
+    <div><b>${stEsc(t.name)}</b> <span class="badge ${t.status === 'open' ? 'badge-active' : 'badge-retired'}">${t.status === 'open' ? 'open' : 'closed'}</span>${repl}
+      <div class="text-muted text-sm">${stEsc(stSiteLabel(t))}${stFilter(t) ? ' · <b>' + stFilter(t) + '</b>' : ''} · started ${stEsc(String(t.created_at).slice(0, 10))} by ${stEsc(t.created_by)}</div></div>
+    <div class="st-prog"><div class="mb"><i style="width:${pct}%"></i></div><span class="text-sm">${t.result
+      ? `${t.result.found} found · <b style="color:#dc2626">${t.result.missing} missing</b> · ${t.result.elsewhere} elsewhere · ${t.result.unknown} unknown${t.result.replacedBy ? ' · <i>closed when replaced</i>' : ''}`
+      : `${t.scans} scanned of ${t.expected}`}</span></div></a>`;
+}
+function stToggleEarlier(scope) { stOpenEarlier.has(scope) ? stOpenEarlier.delete(scope) : stOpenEarlier.add(scope); renderList(); }
 async function loadList() {
   stCur = null; stopCam();
-  const list = await apiGet('/api/stocktake');
+  stList = await apiGet('/api/stocktake');
+  renderList();
+}
+function renderList() {
+  const groups = new Map();   // scope → campaigns, newest first (the API sends newest first)
+  for (const t of stList) { if (!groups.has(t.scope)) groups.set(t.scope, []); groups.get(t.scope).push(t); }
   const main = document.getElementById('st-main');
   main.innerHTML = `<div class="card"><div class="card-header"><span class="card-title">📷 Stocktakes</span>
-      <span class="text-muted text-sm">scan the QR label of each asset · found / found elsewhere / missing / unknown</span></div>
-    <div class="st-list">${list.length ? list.map(t => {
-      const done = t.result ? t.result.found + t.result.elsewhere : t.scans;
-      const pct = t.expected ? Math.min(100, Math.round(done / t.expected * 100)) : 0;
-      return `<a class="st-item" href="#${t.id}" onclick="openTake(${t.id}); return false">
-        <div><b>${stEsc(t.name)}</b> <span class="badge ${t.status === 'open' ? 'badge-active' : 'badge-retired'}">${t.status === 'open' ? 'open' : 'closed'}</span>
-          <div class="text-muted text-sm">${stEsc(stSiteLabel(t))}${stFilter(t) ? ' · <b>' + stFilter(t) + '</b>' : ''} · started ${stEsc(String(t.created_at).slice(0, 10))} by ${stEsc(t.created_by)}</div></div>
-        <div class="st-prog"><div class="mb"><i style="width:${pct}%"></i></div><span class="text-sm">${t.result
-          ? `${t.result.found} found · <b style="color:#dc2626">${t.result.missing} missing</b> · ${t.result.elsewhere} elsewhere · ${t.result.unknown} unknown`
-          : `${t.scans} scanned of ${t.expected}`}</span></div></a>`; }).join('')
+      <span class="text-muted text-sm">the newest per place · scan the QR label of each asset · found / found elsewhere / missing / unknown</span></div>
+    <div class="st-list">${groups.size ? [...groups.entries()].map(([scope, list]) => {
+      const [newest, ...older] = list, open = stOpenEarlier.has(scope);
+      return stRow(newest, false) + (older.length ? `<div class="st-earlier"><a href="#" onclick="stToggleEarlier(${jsArg(scope)}); return false">${open ? '▾' : '▸'} Earlier stocktakes of this place (${older.length})</a></div>
+        ${open ? older.map(t => stRow(t, true)).join('') : ''}` : '');
+    }).join('')
       : '<div class="empty-state"><p>No stocktake yet. Start one for a country or a Vietnam site, print QR labels, then scan.</p></div>'}</div></div>`;
 }
 
@@ -199,7 +216,12 @@ async function closeTake() {
 async function newTake() {
   const v = (id) => document.getElementById(id).value;
   const body = { country: v('nt-country'), site: v('nt-site'), name: v('nt-name'), status: v('nt-status'), asset_type: v('nt-type'), department: v('nt-dept') };
-  try { const r = await apiPost('/api/stocktake', body); document.getElementById('nt-overlay').classList.remove('open'); showToast(`Started — ${r.expected} assets to find`); openTake(r.id); }
+  // Same place + filters as an open stocktake that has scans: it will be closed and kept under "Earlier" — say so first.
+  const scope = [body.country, body.country === 'Vietnam' ? body.site : '', body.status, body.department, body.asset_type].map(x => String(x || '').trim().toLowerCase()).join('|');
+  const cur = stList.find(t => t.scope === scope && t.status === 'open' && !t.replaced_by);
+  if (cur && cur.scans && !confirm(`"${cur.name}" (same place, ${cur.scans} scanned) is still open.\n\nStart a new one? The old one is closed with its result and kept under "Earlier stocktakes".`)) return;
+  try { const r = await apiPost('/api/stocktake', body); document.getElementById('nt-overlay').classList.remove('open');
+    showToast(`Started — ${r.expected} assets to find${r.replaced ? ` · ${r.replaced} earlier one${r.replaced === 1 ? '' : 's'} moved to "Earlier"` : ''}`); openTake(r.id); }
   catch (e) { showToast(stErr(e, 'Could not start'), 'error'); }
 }
 // Fill the status / type / department lists for the chosen country / site, with how many assets each has.

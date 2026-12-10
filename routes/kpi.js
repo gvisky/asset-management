@@ -97,7 +97,10 @@ async function computeKpi(req) {
   // Ghost assets — latest closed stocktake per country / site; missing ones still on the register.
   const takes = await all(`SELECT * FROM stocktakes WHERE status = 'closed'${W} ORDER BY closed_at DESC`, cs.params);
   const latest = new Map();
-  for (const t of takes) { const k = `${t.country}|${t.site}`; if (!latest.has(k)) latest.set(k, t); }
+  for (const t of takes) {
+    if (/"replacedBy"/.test(t.result || '')) continue;   // closed only because a newer stocktake replaced it
+    const k = `${t.country}|${t.site}`; if (!latest.has(k)) latest.set(k, t);
+  }
   const live = new Set(assets.map(a => a.id));
   for (const c of countries) {
     const ts = [...latest.values()].filter(t => t.country === c);

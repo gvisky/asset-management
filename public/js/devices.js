@@ -23,14 +23,6 @@ function devFilters() {
 }
 const devQuery = (extra = {}) => new URLSearchParams(Object.entries({ ...devFilters(), ...extra }).filter(([, x]) => x)).toString();
 
-// "2026-10-21T02:32:10Z" → "2026-10-21", flagged when older than 90 days.
-function signInCell(v) {
-  if (!v) return '<span class="text-muted">never</span>';
-  const d = new Date(v);
-  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
-  const txt = String(v).slice(0, 10);
-  return days > 90 ? `<span class="badge badge-retired" title="${days} days ago">${txt}</span>` : `<span class="text-sm">${txt}</span>`;
-}
 // Days since a UTC "YYYY-MM-DD HH:MM:SS" / ISO time; null when unknown.
 function daysSince(t) {
   if (!t) return null;
@@ -60,11 +52,6 @@ function issuesHtml(d) {
         ${i.code === 'sap_desc' ? `<a class="btn btn-ghost btn-sm" href="/inventory.html?edit=${i.other}">Open asset #${i.other}</a>` : ''}
         ${i.code === 'duplicate' ? `<button class="btn btn-primary btn-sm dc-merge" data-id="${d.id}" data-other="${i.other}" title="Merge the two assets into one with the Intune Computer No and Serial">Merge</button>` : ''}
         <button class="btn btn-ghost btn-sm dc-ack" data-id="${d.id}" data-code="${i.code}"${i.other ? ` data-other="${i.other}"` : ''} title="It's correct as it is — don't flag it again">Mark as checked</button></div>` : ''}</div>`).join('');
-}
-function compliantCell(v) {
-  if (v === 1) return '<span class="badge badge-active">Yes</span>';
-  if (v === 0) return '<span class="badge badge-broken">No</span>';
-  return '<span class="text-muted">—</span>';
 }
 
 async function loadDevices(page = devPage) {
