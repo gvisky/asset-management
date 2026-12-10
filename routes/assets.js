@@ -1,4 +1,5 @@
 const express = require('express');
+const DIFF = require('../lib/diff');   // what changed, for the audit log
 const router = express.Router();
 const { get, all, run, audit, notify, getMeta, setMeta } = require('../db/database');
 const XLSX = require('xlsx');
@@ -797,7 +798,8 @@ router.put('/:id', requireRole('admin', 'editor'), wrap(async (req, res) => {
   const typeNow = keep(incoming.asset_type, existing.asset_type);
   if (!norm(typeNow)) { const ct = await catalogType(keep(brand_model, existing.brand_model)); if (ct) await run("UPDATE assets SET asset_type = ? WHERE id = ? AND (asset_type IS NULL OR asset_type = '')", [ct, req.params.id]); }
   const updated = await get('SELECT * FROM assets WHERE id = ?', [req.params.id]);
-  await audit(req.user, 'UPDATE', updated.id, `Updated asset "${updated.asset_code || updated.brand_model || 'untitled'}"`);
+  const what = DIFF.line(existing, updated, { labels: DIFF.ASSET_LABELS });   // "Status: Active → Broken · …"
+  await audit(req.user, 'UPDATE', updated.id, `Updated asset "${updated.asset_code || updated.brand_model || 'untitled'}"${what ? ` — ${what}` : ''}`);
   res.json(updated);
 }));
 

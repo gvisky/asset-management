@@ -421,11 +421,19 @@ function initTopbarOverflow() {
     const n = items.reduce((t, el) => t + [...el.querySelectorAll('.na-cnt, .badge-count')].reduce((x, c) => x + (parseInt(c.textContent, 10) || 0), 0), 0);
     const dot = wrap.querySelector('.tb-more-dot'); dot.hidden = !n; dot.textContent = n > 99 ? '99+' : (n || '');
   };
-  // Desktop: the main button (.btn-primary) stays; 3 or more other actions go into one "More" menu.
+  // Desktop: every button stays in the bar while they fit. Only when the bar overflows (narrow window, many
+  // buttons) do the actions go into one "More" menu — the main button (.btn-primary) stays out.
   const primary = (el) => el.matches('.btn-primary') && !el.querySelector('.tb-dd');
+  let barObs = null;
   const apply = () => {
     moving = true;
-    const desk = !mq.matches && [...bar.children].filter(el => isAction(el) && !primary(el) && visible(el)).length + menu.children.length >= 3;
+    let desk = false;
+    if (!mq.matches) {
+      // put everything back, then see whether it fits
+      [...menu.children].forEach(el => bar.insertBefore(el, wrap.parentNode === bar ? wrap : null));
+      if (wrap.parentNode) wrap.remove();
+      desk = bar.scrollWidth > bar.clientWidth + 1;
+    }
     wrap.classList.toggle('desk', desk);
     if (mq.matches || desk) {
       if (!wrap.parentNode) { const uc = document.getElementById('user-chrome'); const gs = document.getElementById('gs-btn'); bar.insertBefore(wrap, gs || document.getElementById('tb-country') || uc || null); }
@@ -436,9 +444,12 @@ function initTopbarOverflow() {
       [...menu.children].forEach(el => bar.insertBefore(el, wrap));
       wrap.remove();
     }
+    if (barObs) barObs.takeRecords();   // our own moves are not changes to react to
     moving = false;
     refresh();
   };
+  let rt = 0;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!mq.matches) apply(); }, 150); });
   wrap.querySelector('.tb-more-b').addEventListener('click', (e) => { e.stopPropagation(); wrap.classList.toggle('open'); });
   menu.addEventListener('click', (e) => {
     // close after choosing an action (but not when opening a nested dropdown)
@@ -446,7 +457,8 @@ function initTopbarOverflow() {
     if (e.target.closest('button, a')) wrap.classList.remove('open');
   });
   document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) wrap.classList.remove('open'); });
-  new MutationObserver(() => { if (!moving) apply(); }).observe(bar, { childList: true });
+  barObs = new MutationObserver(() => { if (!moving) apply(); });
+  barObs.observe(bar, { childList: true });
   // Buttons shown later (after the page knows the account's role) count too.
   let raf = 0;
   new MutationObserver(() => { if (moving || raf) return; raf = requestAnimationFrame(() => { raf = 0; if (!mq.matches) apply(); }); })

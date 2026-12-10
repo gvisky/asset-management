@@ -179,6 +179,7 @@ async function loadPeople(page = 1) {
   else if (status === '__ad_resource') params.set('ad', 'resource');
   else if (status === '__ad_inactive') params.set('ad', 'inactive');
   else if (status === '__ad_attention') params.set('ad', 'attention');
+  else if (status === '__unconfirmed') params.set('ad', 'unconfirmed');
   else if (status) params.set('status', status);
   if (user_type) params.set('user_type', user_type);
 
@@ -420,6 +421,7 @@ function renderPeopleCheck(a, show) {
     ['No AD logon for 90+ days', a.stale, '__ad_stale'],
     ['Not in latest AD list', a.missing, '__ad_missing'],
     ['AD: never logged on', a.never, '__ad_never'],
+    ['Has assets, not confirmed (My devices)', a.unconfirmed, '__unconfirmed'],
   ].sort((x, y) => y[1] - x[1]), 'status');
   countries.innerHTML = bars(Object.entries(a.byCountry).sort((x, y) => y[1] - x[1]).map(([c, n]) => [c, n, c]), 'country');
   reasons.querySelectorAll('.cs-row').forEach(el => el.addEventListener('click', (e) => { e.preventDefault(); show('', el.dataset.status, ''); }));
