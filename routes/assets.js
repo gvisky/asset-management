@@ -352,15 +352,20 @@ router.post('/locked-models', requireITAdmin, wrap(async (req, res) => {
 router.get('/filters', wrap(async (req, res) => {
   const cf = countryFilter(req);
   const extra = cf.clause ? ` AND ${cf.clause}` : '';
-  // Brands can be narrowed to a single asset type (so the model dropdown follows
-  // the selected Asset Type filter).
+  // The model dropdown follows the other list filters (country, Vietnam site, status, type, department, cost
+  // center), so it only offers models that the list can show — with how many assets each has.
   const at = (req.query.asset_type || '').trim();
-  const brandExtra = extra + (at === NO_TYPE ? ` AND ${NO_TYPE_SQL}` : at ? ' AND asset_type = ?' : '');
-  const brandParams = at && at !== NO_TYPE ? [...cf.params, at] : cf.params;
-  const brands = (await all(
-    `SELECT DISTINCT brand_model AS v FROM assets WHERE deleted_at IS NULL AND brand_model <> ''${brandExtra} ORDER BY brand_model COLLATE NOCASE`,
-    brandParams
-  )).map(r => r.v);
+  let brandExtra = extra + (at === NO_TYPE ? ` AND ${NO_TYPE_SQL}` : at ? ' AND asset_type = ?' : '');
+  const brandParams = at && at !== NO_TYPE ? [...cf.params, at] : [...cf.params];
+  for (const [q, col] of [['location', 'location'], ['status', 'status'], ['department', 'department'], ['cost_center', 'cost_center']]) {
+    const v = String(req.query[q] || '').trim();
+    if (v) { brandExtra += ` AND ${col} = ?`; brandParams.push(v); }
+  }
+  const brandRows = await all(
+    `SELECT brand_model AS v, COUNT(*) AS n FROM assets WHERE deleted_at IS NULL AND brand_model <> ''${brandExtra}
+       GROUP BY brand_model ORDER BY brand_model COLLATE NOCASE`, brandParams);
+  const brands = brandRows.map(r => r.v);
+  const brandCounts = Object.fromEntries(brandRows.map(r => [r.v, Number(r.n)]));
   const departments = (await all(
     `SELECT DISTINCT department AS v FROM assets WHERE deleted_at IS NULL AND department <> ''${extra} ORDER BY department COLLATE NOCASE`,
     cf.params
@@ -381,7 +386,7 @@ router.get('/filters', wrap(async (req, res) => {
     `SELECT COUNT(*) AS cnt FROM assets WHERE deleted_at IS NULL AND ${NO_TYPE_SQL}${extra}`, cf.params)).cnt);
   // Global users get the full country list; scoped users get only their own.
   const countries = scopeList(req) || await knownCountries();
-  res.json({ brands, departments, countries, costCenters, assetTypes, noTypeCount });
+  res.json({ brands, brandCounts, departments, countries, costCenters, assetTypes, noTypeCount });
 }));
 
 // ── GET /api/assets/incomplete — missing key identifiers OR duplicate serial ──

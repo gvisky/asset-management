@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-11",
+    "title": "Assets: the Model filter follows the other filters",
+    "items": [
+      "Assets → Model now lists only the models of the chosen country, site, status, asset type, department and cost center — no more models from another country that show 'No assets found'.",
+      "Each model shows how many assets it has, e.g. Dell Latitude 3410 (12)."
+    ]
+  },
+  {
+    "date": "2026-12-11",
     "title": "Audit log: only the latest Monitoring change per check",
     "items": [
       "Monitoring status changes (a line up → warning → up …) no longer flood the audit log: it shows only the latest change of each check.",
