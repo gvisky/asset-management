@@ -22,7 +22,8 @@
    best the ISP's gateway of that line; the collector pings each one every minute (5 pings: loss and time) → a line that
    stops answering is DOWN, packet loss or a slow answer is a warning.
 
-   Only the latest status per check is stored (+ a short list of status changes). */
+   Only the latest status per check is stored, plus its status changes: the last one per check is kept, older ones
+   are deleted after 24 hours (trimEvents). */
 
 const express = require('express');
 const router = express.Router();
@@ -137,9 +138,6 @@ router.post('/ingest', wrap(async (req, res) => {
     await notify({ audience: 'IT', country: col.country || null, scope: 'system', level: icon === '🟢' ? 'info' : 'warning',
       message: `${icon} ${ch.name}${where ? ` (${where})` : ''} is ${what}${ch.summary ? ` — ${ch.summary}` : ''}` });
   }
-  if (changes.length && Math.random() < 0.05) {
-    await run(`DELETE FROM health_events WHERE id <= (SELECT id FROM health_events ORDER BY id DESC LIMIT 1 OFFSET ${KEEP_EVENTS})`);
-  }
   res.json({ ok: true, received: checks.length, changes: changes.length, interval: 60 });
 }));
 
@@ -158,6 +156,18 @@ async function watchCollectors() {
   } catch (e) { console.error('[health] watch failed:', e.message); }
 }
 setInterval(watchCollectors, 60000).unref();
+
+// Status-change history: each check keeps its LATEST change for good; older changes are deleted after 24 hours
+// (and never more than KEEP_EVENTS rows). Every 10 minutes while the server runs.
+async function trimEvents() {
+  try {
+    await run(`DELETE FROM health_events WHERE created_at < datetime('now', '-1 day')
+      AND id NOT IN (SELECT MAX(id) FROM health_events GROUP BY collector_id, check_key)`);
+    await run(`DELETE FROM health_events WHERE id <= (SELECT id FROM health_events ORDER BY id DESC LIMIT 1 OFFSET ${KEEP_EVENTS})`);
+  } catch (e) { console.error('[health] trim failed:', e.message); }
+}
+setInterval(trimEvents, 10 * 60000).unref();
+setTimeout(trimEvents, 30000).unref();
 
 // ── Everything below needs a logged-in IT user ────────────────────────────────
 router.use(wrap(async (req, res, next) => {

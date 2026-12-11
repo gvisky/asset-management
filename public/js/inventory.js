@@ -735,20 +735,20 @@ function linkFromCostCenter() {
   setF('f-department', cc.descr);
 }
 
-// Refresh the model (brand) filter options to match the selected Asset Type.
+// Refresh the model (brand) filter options to match the other filters (country, site, status, type, department,
+// cost center): only models the list can show, with their count.
 async function refreshBrandOptions() {
   const sel = document.getElementById('filter-brand');
   if (!sel) return;
-  const at = (document.getElementById('filter-asset-type') || {}).value || '';
-  const country = (document.getElementById('filter-country') || {}).value || '';
+  const v = (id) => (document.getElementById(id) || {}).value || '';
   const cur = sel.value;
   const params = new URLSearchParams();
-  if (at) params.set('asset_type', at);
-  if (country) params.set('country', country);
+  for (const [q, id] of [['asset_type', 'filter-asset-type'], ['country', 'filter-country'], ['location', 'filter-location'],
+    ['status', 'filter-status'], ['department', 'filter-department'], ['cost_center', 'filter-cost-center']]) if (v(id)) params.set(q, v(id));
   try {
-    const { brands } = await apiGet('/api/assets/filters?' + params.toString());
+    const { brands, brandCounts } = await apiGet('/api/assets/filters?' + params.toString());
     sel.innerHTML = '<option value="">All Models</option>' +
-      (brands || []).map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+      (brands || []).map(b => `<option value="${esc(b)}">${esc(b)}${brandCounts && brandCounts[b] != null ? ` (${brandCounts[b]})` : ''}</option>`).join('');
     sel.value = (cur && (brands || []).includes(cur)) ? cur : '';   // keep selection if still valid
   } catch (e) { /* leave as-is */ }
 }
@@ -905,16 +905,14 @@ function initBulk() {
 document.addEventListener('DOMContentLoaded', () => {
   initListKit();
   // Load dropdown options first, then apply any URL filters and load the table.
-  loadFilters().then(() => {
+  loadFilters().then(async () => {
     applyUrlFilters();
     // Fresh landing (no URL filters) → default the view to Asset Type "Laptop".
     if (!window.location.search) {
       const at = document.getElementById('filter-asset-type');
-      if (at && [...at.options].some(o => o.value === 'Laptop')) {
-        at.value = 'Laptop';
-        if (typeof refreshBrandOptions === 'function') refreshBrandOptions();
-      }
+      if (at && [...at.options].some(o => o.value === 'Laptop')) at.value = 'Laptop';
     }
+    await refreshBrandOptions();   // models of the country / type / … chosen now (also from the URL or the top-bar country)
     loadAssets();
     const editId = new URLSearchParams(window.location.search).get('edit');
     if (editId) onEdit(editId);
@@ -937,19 +935,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!applies) lf.value = '';
   };
   syncLocationFilter();
-  document.getElementById('filter-country').addEventListener('change',    () => { syncLocationFilter(); loadAssets(1); });
-  document.getElementById('filter-location').addEventListener('change',   () => loadAssets(1));
+  // These also narrow the Model list (refreshBrandOptions) before the list reloads.
+  document.getElementById('filter-country').addEventListener('change',    async () => { syncLocationFilter(); await refreshBrandOptions(); loadAssets(1); });
+  document.getElementById('filter-location').addEventListener('change',   async () => { await refreshBrandOptions(); loadAssets(1); });
   document.getElementById('sort-by').addEventListener('change',           () => loadAssets(1));
   const vm = document.getElementById('view-mode');
   if (vm) {
     try { vm.value = localStorage.getItem('assetViewMode') || 'user'; } catch { /* ignore */ }
     vm.addEventListener('change', () => { try { localStorage.setItem('assetViewMode', vm.value); } catch { /* ignore */ } loadAssets(1); });
   }
-  document.getElementById('filter-status').addEventListener('change',     () => loadAssets(1));
+  document.getElementById('filter-status').addEventListener('change',     async () => { await refreshBrandOptions(); loadAssets(1); });
   document.getElementById('filter-brand').addEventListener('change',      () => loadAssets(1));
-  document.getElementById('filter-department').addEventListener('change', () => loadAssets(1));
+  document.getElementById('filter-department').addEventListener('change', async () => { await refreshBrandOptions(); loadAssets(1); });
   const ccFilter = document.getElementById('filter-cost-center');
-  if (ccFilter) ccFilter.addEventListener('change', () => loadAssets(1));
+  if (ccFilter) ccFilter.addEventListener('change', async () => { await refreshBrandOptions(); loadAssets(1); });
   const atFilter = document.getElementById('filter-asset-type');
   if (atFilter) atFilter.addEventListener('change', async () => { await refreshBrandOptions(); loadAssets(1); });
 
