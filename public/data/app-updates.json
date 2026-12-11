@@ -1,5 +1,64 @@
 [
   {
+    "date": "2026-12-11",
+    "title": "Audit log: only the latest Monitoring change per check",
+    "items": [
+      "Monitoring status changes (a line up → warning → up …) no longer flood the audit log: it shows only the latest change of each check.",
+      "A check's older status changes are deleted after 24 hours, and its latest one is always kept."
+    ]
+  },
+  {
+    "date": "2026-12-10",
+    "title": "Audit log: grouped by user and day, and what was changed",
+    "items": [
+      "📜 Audit log & activities: 'Group by user & day' (on by default) — a person's activities on one day are one line (time span, areas, count). Click it to see each one.",
+      "Edits of assets, servers / network devices, people and licenses now say what changed, e.g. Status Active → Broken · User Name A → (empty). Shown as chips: old value struck through, new value in green. (Older entries can't show this.)"
+    ]
+  },
+  {
+    "date": "2026-12-10",
+    "title": "Users: 'Has assets, not confirmed' + all top buttons visible",
+    "items": [
+      "Users → Status filter: 'Has assets, not confirmed (My devices)' — people holding an Active asset who never confirmed on My devices. Also a bar in ⚠ Needs check.",
+      "Top bar: page buttons (Add User, Ask everyone to confirm, Share with HR …) stay visible while they fit; 'More' only when the window is too narrow."
+    ]
+  },
+  {
+    "date": "2026-12-10",
+    "title": "Stocktake: the newest per place",
+    "items": [
+      "Starting a stocktake for the same place and filters as an earlier one keeps the newest: older ones fold under 'Earlier stocktakes of this place (n)'.",
+      "An older one that is still open is closed with its result kept (you are asked first if it has scans). The KPI 'ghost assets' ignores stocktakes closed only because they were replaced."
+    ]
+  },
+  {
+    "date": "2026-12-09",
+    "title": "Monitoring: one Internet lines table, router details, live lines on the Network map",
+    "items": [
+      "🌐 Internet lines: one table at the top — a row per line (factory, HCM office, Thailand, Malaysia), a column per place that pings it, replies · average time.",
+      "Router / switch card (SNMP) across the whole row: model, firmware, up time, ports, CPU / memory, and per interface IP, speed, up for, traffic now and the last hour.",
+      "🔎 Internet & web checks (Google, VnExpress …) are rows under Collectors.",
+      "Network map: the ISP lines show their live status — a pulsing dot and 'Up · 8 ms' on the map, a dot in the list, a line in the device panel."
+    ]
+  },
+  {
+    "date": "2026-12-09",
+    "title": "Monitoring runs on the server, all day",
+    "items": [
+      "The checks now also run on the company server (svrweb02) every minute, day and night — no laptop needed. The office laptop keeps running as a backup (second opinion).",
+      "Pings the factory lease lines, the HCM office lease line and the Thailand / Malaysia lines."
+    ]
+  },
+  {
+    "date": "2026-12-08",
+    "title": "Monitoring: internet lines and Cisco devices",
+    "items": [
+      "🌐 Internet lines (per collector): tick the ISP lines of the Network map and the IP to ping (ISP gateway suggested). 5 pings a minute: no reply = Down + alert, loss or slow = Warning.",
+      "🖧 Devices (per collector): tick Server Inventory network devices to check by SNMP. Cisco shows CPU, memory, temperature / fans / power supplies, PoE, model / serial / IOS (a note when the serial differs from Server Inventory).",
+      "Checks are grouped in boxes per collector; old router admin pages (old TLS) no longer show as Down."
+    ]
+  },
+  {
     "date": "2026-12-04",
     "title": "SAP mapping: add, link or remove \"Only in SAP\" rows",
     "items": [
