@@ -78,7 +78,7 @@ app.use('/api/media', require('./routes/media').admin);   // 🎬 videos (IT)
 app.use(require('./routes/media').pub);   // public: /v/<token> watch page, /media/<token>.mp4 / .jpg — no login (the link is the key)
 
 // Public files that must load before login (login page + shared CSS/JS)
-const PUBLIC_FILES = ['/login.html', '/css/style.css', '/js/auth.js', '/js/login.js', '/favicon.ico',
+const PUBLIC_FILES = ['/login.html', '/css/style.css', '/css/report-fonts.css', '/js/auth.js', '/js/login.js', '/favicon.ico',
   '/my-devices.html', '/js/my-devices.js',
   '/hr-review.html', '/js/hr-review.js',   // HR review link (no login; the link's secret is the key)
   '/mfa-setup.html', '/js/mfa-setup.js'];   // two-step login setup (required before any other page)   // "My devices": opened from the personal link, no login
@@ -97,6 +97,7 @@ app.use(async (req, res, next) => {
   try {
     if (req.path.startsWith('/api')) return next();
     if (PUBLIC_FILES.includes(req.path)) return next();
+    if (/^\/fonts\/report\/[\w.-]+\.woff2$/.test(req.path)) return next();   // app fonts (open licence) — the login page uses them too
 
     const user = await getUserFromRequest(req);
     if (!user) {
@@ -135,6 +136,8 @@ app.use(express.static(path.join(__dirname, 'public'), {
       res.setHeader('Cache-Control', 'no-store, max-age=0');
       res.setHeader('CDN-Cache-Control', 'no-store');
       res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    } else if (/\.woff2$/i.test(file)) {
+      res.setHeader('Cache-Control', 'public, max-age=2592000');   // fonts never change: keep them 30 days
     }
   },
 }));
