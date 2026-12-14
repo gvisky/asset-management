@@ -112,3 +112,9 @@
   .kr-filters select { border: none; background-image: none; padding: 0; font-weight: 600; }
   .kr-panel, .kr-card, .kr-ins .box { break-inside: avoid; }
 }
+
+/* The same figures on the Overview (index.html #ov-kr): no page background of its own, space under it. */
+.kr.ov-kr { background: transparent; margin-bottom: 28px; }
+.kr.ov-kr[hidden] { display: none; }
+.ov-kr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ov-kr .kr-cards { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }

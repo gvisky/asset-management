@@ -6,6 +6,7 @@
   <title>Overview — Hayat IT</title>
   <link rel="stylesheet" href="/css/report-fonts.css?v=20261214a">
   <link rel="stylesheet" href="/css/style.css?v=20261214c">
+  <link rel="stylesheet" href="/css/kpi-report.css?v=20261214c">
 </head>
 <body>
 
@@ -73,6 +74,30 @@
 
     <!-- Asset KPIs: total + by status, each split by country -->
     <div class="kpi-grid" id="kpi-grid"></div>
+
+    <!-- KPI summary — the KPI Report's figures for the chosen country (js/kpi-report.js KPIReport.summary) -->
+    <section class="kr ov-kr" id="ov-kr" hidden>
+      <div class="ov-kr-head">
+        <div class="dash-section-label" style="margin:0">KPI SUMMARY</div>
+        <a class="btn btn-ghost btn-sm" href="/kpi-report.html">Open KPI Report →</a>
+      </div>
+      <p class="kr-take" id="ov-kr-take"></p>
+      <div class="kr-cards" id="ov-kr-cards"></div>
+      <div class="kr-ins" id="ov-kr-ins"></div>
+      <div class="kr-grid">
+        <div class="card kr-panel">
+          <div class="card-header"><span class="card-title">% actual vs target by country</span></div>
+          <div class="card-body">
+            <div class="kr-legend"><span><i style="background:#2b5fd9"></i>Utilisation % (target 85%)</span><span><i style="background:#3d8a4a"></i>Data quality % (target 98%)</span></div>
+            <div class="kr-chart" id="ov-kr-country"></div>
+          </div>
+        </div>
+        <div class="card kr-panel">
+          <div class="card-header"><span class="card-title">Top reasons records need attention</span></div>
+          <div class="card-body"><p class="kr-note">One asset can have more than one reason.</p><div class="kr-chart" id="ov-kr-reasons"></div></div>
+        </div>
+      </div>
+    </section>
 
     <!-- Breakdown: by country, by asset type -->
     <!-- Two columns; Inbox, Health now and What's new go to the shorter one (js/dashboard.js balanceOverview) -->
@@ -294,6 +319,7 @@
 <script src="/js/needs-attention.js?v=20261117a"></script>
 <script src="/js/parts-check.js?v=20261113a"></script>
 <script src="/js/server-attention.js?v=20261123u"></script>
-<script src="/js/dashboard.js?v=20261124k"></script>
+<script src="/js/kpi-report.js?v=20261214c"></script>
+<script src="/js/dashboard.js?v=20261214a"></script>
 </body>
 </html>

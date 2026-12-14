@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-14",
+    "title": "Overview: KPI summary",
+    "items": [
+      "The Overview now shows the KPI Report's figures under the asset tiles: the one-line takeaway, Utilisation, Data quality and Needs attention (each vs last month), Highlights / Lowlights / Recommendations.",
+      "Two charts: % actual vs target by country, and the top reasons records need attention. It follows the country switch; 'Open KPI Report →' for everything."
+    ]
+  },
+  {
+    "date": "2026-12-14",
     "title": "New look across the app (from the KPI Report design)",
     "items": [
       "The whole app now uses the KPI Report design: Inter for text and Source Serif 4 for the big numbers in the summary cards — also for Vietnamese.",
