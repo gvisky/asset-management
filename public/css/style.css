@@ -1,5 +1,8 @@
 /* ── Base ──────────────────────────────────────────────────────────────── */
 :root {
+  /* App fonts (report-fonts.css, bundled): Inter as 'Report Sans', Source Serif 4 as 'Report Serif' — Latin + Vietnamese. */
+  --font-sans: 'Report Sans', 'Inter', 'Segoe UI', Arial, sans-serif;
+  --font-serif: 'Report Serif', Georgia, 'Times New Roman', serif;
   --brand:       #1a56db;
   --brand-dark:  #1e429f;
   --sidebar-w:   240px;
@@ -19,12 +22,15 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
-  font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+  font-family: var(--font-sans);
   background: var(--bg);
   color: var(--text);
   display: flex;
   min-height: 100vh;
 }
+/* Buttons, inputs and lists use the app font too (browsers give form controls the system font). */
+button, input, select, textarea { font-family: inherit; }
+
 
 a { color: inherit; text-decoration: none; }
 
@@ -184,7 +190,7 @@ a.bar-item:hover .bar-fill { filter: brightness(1.1); }
 .kpi-main:hover .kpi-value { color: var(--kpi-color); }
 .kpi-label { font-size: 12.5px; color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .kpi-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--kpi-color); }
-.kpi-value { font-size: 30px; font-weight: 700; line-height: 1.15; margin-top: 4px; }
+.kpi-value { font-family: var(--font-serif); font-size: 30px; font-weight: 400; line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .kpi-sub { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 20px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); margin-top: auto; }
 .kpi-split { flex: 1; min-width: 56px; padding: 3px 6px; border-radius: 6px; background: #f6f7f9; color: var(--muted); text-decoration: none; white-space: nowrap; }
 .kpi-split b { color: var(--text, #111827); font-weight: 600; margin-left: 2px; }
@@ -1493,7 +1499,7 @@ html:not(.shell-ready) .sidebar nav { visibility: hidden; }
 .tb-country > span { padding-right: 6px; font-weight: 600; color: #0f172a; }
 .tb-country { position: relative; }
 .tb-country .tb-cc { display: none; }
-.tb-country select { border: 0; background: transparent; font: 600 13px Inter, 'Segoe UI', sans-serif; color: #0f172a; padding: 4px 2px; cursor: pointer; outline: none; max-width: 150px; }
+.tb-country select { border: 0; background: transparent; font: 600 13px var(--font-sans); color: #0f172a; padding: 4px 2px; cursor: pointer; outline: none; max-width: 150px; }
 #tb-bell { display: inline-flex; flex-shrink: 0; }
 #tb-bell .alert-btn { height: 32px; width: auto; min-width: 34px; padding: 0 8px; gap: 4px; display: inline-flex; align-items: center; color: #475569; }
 #tb-bell .alert-btn .alert-lbl { display: none; }
@@ -1811,7 +1817,7 @@ html.nav-open .sidebar-backdrop { touch-action: none; }
 /* ── App shell v2: desktop "More" menu + phone top bar (after the older phone block so these win) ───────── */
 @media (min-width: 769px) {
   .tb-more.desk { display: inline-flex; position: relative; }
-  .tb-more.desk .tb-more-b { height: 32px; border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 0 12px; font: 600 13px Inter, 'Segoe UI', sans-serif;
+  .tb-more.desk .tb-more-b { height: 32px; border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 0 12px; font: 600 13px var(--font-sans);
     color: #334155; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
   .tb-more.desk .tb-more-b::after { content: "▾"; font-size: 10px; color: #94a3b8; }
   .tb-more.desk .tb-more-b:hover { border-color: #93c5fd; }
@@ -1912,7 +1918,7 @@ html.nav-open .sidebar-backdrop { touch-action: none; }
 /* Tabs (views of the list) + tools */
 .lk-tabs { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
 .lk-tablist { display: flex; gap: 20px; }
-.lk-tablist button { border: 0; background: none; padding: 8px 0 9px; font: 500 14px Inter, 'Segoe UI', sans-serif; color: #64748b; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
+.lk-tablist button { border: 0; background: none; padding: 8px 0 9px; font: 500 14px var(--font-sans); color: #64748b; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
 .lk-tablist button:hover { color: #0f172a; }
 .lk-tablist button.on { color: #1d4ed8; font-weight: 600; box-shadow: inset 0 -2px 0 #2563eb; }
 .lk-tools { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 6px; }
@@ -1922,7 +1928,7 @@ html.nav-open .sidebar-backdrop { touch-action: none; }
 .lk-views-m { position: absolute; right: 0; top: calc(100% + 6px); z-index: 300; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(15,23,42,.18); padding: 6px; min-width: 260px; }
 .lk-views-m[hidden] { display: none; }
 .lk-v { display: flex; align-items: center; }
-.lk-v button, .lk-v-save { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; font: 13.5px Inter, 'Segoe UI', sans-serif; cursor: pointer; color: #0f172a; }
+.lk-v button, .lk-v-save { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; font: 13.5px var(--font-sans); cursor: pointer; color: #0f172a; }
 .lk-v button:first-child { flex: 1; } .lk-v button:hover, .lk-v-save:hover { background: #f1f5f9; }
 .lk-v-x { color: #94a3b8 !important; } .lk-v-x:hover { color: #dc2626 !important; }
 .lk-v-empty { padding: 8px 10px; color: #94a3b8; font-size: 13px; }
@@ -2005,7 +2011,7 @@ tr.lk-on > td { background: #eff6ff !important; }
   .bb a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; font-size: 11px; font-weight: 500; color: #64748b; position: relative; min-height: 48px; justify-content: center; }
   .bb a.on { color: #1d4ed8; } .bb a.on svg { stroke-width: 2.4; }
   .bb a:active { background: #f1f5f9; border-radius: 10px; }
-  .bb-n { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; border-radius: 9px; background: #dc2626; color: #fff; font: 600 10.5px/18px Inter, sans-serif; text-align: center; padding: 0 5px; font-style: normal; }
+  .bb-n { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; border-radius: 9px; background: #dc2626; color: #fff; font: 600 10.5px/18px var(--font-sans); text-align: center; padding: 0 5px; font-style: normal; }
   .bb-n[hidden] { display: none; }
   html.has-bb .content { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   html.has-bb #gs-btn { display: none; }                         /* Search is on the bottom bar */
@@ -2057,7 +2063,7 @@ tr.lk-on > td { background: #eff6ff !important; }
 .nw-item ul { margin: 6px 0 0 30px; padding: 0; font-size: 13px; color: #334155; line-height: 1.55; }
 /* 📜 Audit log & activities (activity.html) */
 .ac-areas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.ac-chip { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 4px 11px; font: 13px Inter, 'Segoe UI', sans-serif; color: #334155; cursor: pointer; }
+.ac-chip { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 4px 11px; font: 13px var(--font-sans); color: #334155; cursor: pointer; }
 .ac-chip b { color: #64748b; font-weight: 600; margin-left: 2px; } .ac-chip:hover { border-color: #93c5fd; }
 .ac-chip.on { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; } .ac-chip.on b { color: #1d4ed8; }
 .ac-chk { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: #475569; }
