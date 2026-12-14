@@ -1,5 +1,15 @@
 [
   {
+    "date": "2026-12-14",
+    "title": "New KPI Report page for management",
+    "items": [
+      "📊 KPI Report (Insights → Reports, new tab next to KPIs): topline cards for total assets, utilisation (target 85–90%), data quality (target 98%), Needs Attention, Broken and Stock, each compared with the month before.",
+      "Filters for country, asset type and month; highlights, lowlights and recommendations worked out from the numbers.",
+      "Charts with data labels: monthly trend, % actual vs target by country, status mix, utilisation by asset type × country, top Needs Attention reasons and top models. 🖨 Print / PDF button.",
+      "Month-by-month history starts now: each month's counts are saved the first time the report is opened that month."
+    ]
+  },
+  {
     "date": "2026-12-11",
     "title": "Assets: the Model filter follows the other filters",
     "items": [

@@ -58,6 +58,7 @@ app.use('/api/stocktake', require('./routes/stocktake'));
 app.use('/api/m365', require('./routes/m365'));
 app.use('/api/leavers', require('./routes/leavers'));
 app.use('/api/kpi', require('./routes/kpi'));
+app.use('/api/kpi-report', require('./routes/kpi-report'));
 app.use('/api/catalog', require('./routes/catalog'));
 app.use('/api/lookup', require('./routes/lookup'));
 app.use('/api/lifecycle', require('./routes/lifecycle'));

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>KPI Report — Hayat IT</title>
+  <link rel="stylesheet" href="/css/style.css?v=20261214a">
+  <link rel="stylesheet" href="/css/report-fonts.css?v=20261214a">
+  <link rel="stylesheet" href="/css/kpi-report.css?v=20261214b">
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-title">🖥️ Hayat Communication Tools</div>
+    <div class="logo-sub">Asset &amp; User Management</div>
+  </div>
+  <nav>
+    <div class="nav-section-label">Menu</div>
+    <a href="/" class="nav-link" id="nav-dashboard">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      Dashboard
+    </a>
+    <a href="/inventory.html" class="nav-link">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2"/></svg>
+      Asset Inventory
+    </a>
+    <a href="/server-inventory.html" class="nav-link" id="nav-servers">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+      Server Inventory
+    </a>
+    <a href="/devices.html" class="nav-link" id="nav-devices">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+      Devices
+    </a>
+    <a href="/maintenance.html" class="nav-link" id="nav-maintenance">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-2.4 2.6-2.6z"/></svg>
+      Maintenance
+    </a>
+    <a href="/licenses.html" class="nav-link" id="nav-licenses">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M9 11l3 3L22 4"/></svg>
+      Licenses
+    </a>
+    <a href="/reports.html" class="nav-link" id="nav-reports">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+      Reports
+    </a>
+  </nav>
+</aside>
+
+<div class="main-wrap">
+  <header class="topbar">
+    <span class="topbar-title">KPI Report <span class="text-muted text-sm" style="font-weight:400">· asset register summary</span></span>
+    <span id="alert-btn-slot"></span>
+    <button class="btn btn-ghost btn-sm" id="kr-print" type="button">🖨 Print / PDF</button>
+  </header>
+
+  <main class="content kr">
+    <div class="kr-head">
+      <div>
+        <h1 class="kr-title">IT Asset KPI Report</h1>
+        <p class="kr-sub">Utilisation, data quality and asset status for your countries · Dashboard owner: Vietnam Ecom Team - Hayat</p>
+      </div>
+      <div class="kr-filters" id="kr-filters">
+        <label>Country <select id="kr-country"><option value="">All countries</option></select></label>
+        <label>Asset type <select id="kr-type"><option value="">All asset types</option></select></label>
+        <label>Month <select id="kr-month"></select></label>
+        <button class="kr-btn" id="kr-reset" type="button">Reset filters</button>
+      </div>
+    </div>
+
+    <p class="kr-take" id="kr-take">Loading…</p>
+
+    <section class="kr-cards" id="kr-cards"></section>
+
+    <section class="kr-ins" id="kr-ins"></section>
+
+    <section class="kr-grid">
+      <div class="card kr-panel">
+        <div class="card-header"><span class="card-title">Utilisation and data quality by month</span></div>
+        <div class="card-body">
+          <p class="kr-note">Selected country and asset type. Dashed lines are the targets (85% / 98%). The history grows by one month each month the report is opened.</p>
+          <div class="kr-legend"><span><i style="background:#2b5fd9"></i>Utilisation %</span><span><i style="background:#3d8a4a"></i>Data quality %</span><span><i class="ln"></i>Target</span></div>
+          <div class="kr-chart" id="kr-trend"></div>
+        </div>
+      </div>
+      <div class="card kr-panel">
+        <div class="card-header"><span class="card-title">% actual vs target by country</span></div>
+        <div class="card-body">
+          <p class="kr-note">Selected month and asset type. The dark dashed mark on each bar is its target.</p>
+          <div class="kr-legend"><span><i style="background:#2b5fd9"></i>Utilisation % (target 85%)</span><span><i style="background:#3d8a4a"></i>Data quality % (target 98%)</span></div>
+          <div class="kr-chart" id="kr-country-chart"></div>
+        </div>
+      </div>
+      <div class="card kr-panel">
+        <div class="card-header"><span class="card-title">Asset status mix by country</span></div>
+        <div class="card-body">
+          <p class="kr-note">Share of Active, Stock and Broken assets (other statuses in grey); total at the end of each bar.</p>
+          <div class="kr-legend"><span><i style="background:#3d8a4a"></i>Active</span><span><i style="background:#c99a2e"></i>Stock</span><span><i style="background:#c4554d"></i>Broken</span><span><i style="background:#d6d3cb"></i>Other</span></div>
+          <div class="kr-chart" id="kr-status"></div>
+        </div>
+      </div>
+      <div class="card kr-panel">
+        <div class="card-header"><span class="card-title">Utilisation by asset type and country</span></div>
+        <div class="card-body">
+          <p class="kr-note">Selected month. Green meets 85%, amber is 80–85%, red is below 80%. Asset types serve different purposes, so read each row on its own.</p>
+          <div class="kr-tablewrap"><table class="kr-table" id="kr-matrix"></table></div>
+        </div>
+      </div>
+      <div class="card kr-panel">
+        <div class="card-header"><span class="card-title">Top reasons records need attention</span></div>
+        <div class="card-body">
+          <p class="kr-note">Selected month, country and asset type. One asset can have more than one reason.</p>
+          <div class="kr-chart" id="kr-reasons"></div>
+        </div>
+      </div>
+      <div class="card kr-panel">
+        <div class="card-header"><span class="card-title">Top models on the register</span></div>
+        <div class="card-body">
+          <p class="kr-note">Today's register, selected country and asset type.</p>
+          <div class="kr-chart" id="kr-models"></div>
+        </div>
+      </div>
+    </section>
+
+    <details class="kr-foot">
+      <summary>How the numbers are worked out</summary>
+      <ul>
+        <li><b>Utilisation</b> = Active assets ÷ all assets on the register (target 85–90%), as on the KPIs page.</li>
+        <li><b>Data quality</b> = checked assets with no missing info ÷ checked assets (target 98%). Missing info follows Needs Attention: no serial, no asset code, a laptop / desktop without PC No (or Active without AD Name), or a serial used twice. Screens, IP phones, cameras and other exempt types are not checked.</li>
+        <li>Changes on the cards compare the selected month with the month before. Each month's counts are saved the first time the report is opened in that month and refreshed on every later view in the same month.</li>
+        <li>Groups with fewer than 20 assets are left out of the best and lowest picks.</li>
+      </ul>
+    </details>
+  </main>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<script src="/js/shell.js?v=20261214a"></script>
+<script src="/js/auth.js?v=20261214a"></script>
+<script src="/js/app.js?v=20261210a"></script>
+<script src="/js/alerts.js?v=20261123s"></script>
+<script src="/js/kpi-report.js?v=20261214b"></script>
+</body>
+</html>
