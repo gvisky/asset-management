@@ -16,7 +16,7 @@
 
 const express = require('express');
 const router = express.Router();
-const { all, run } = require('../db/database');
+const { all, get, run } = require('../db/database');
 const { requireAuth } = require('../middleware/auth');
 const { countrySql } = require('../lib/scope');
 const { MISSING_PC_AD_SQL, NOT_FLAGGED_SQL, NO_FLAG_TYPES } = require('./assets').quality;
@@ -60,9 +60,14 @@ router.get('/', wrap(async (req, res) => {
   const month = new Date().toISOString().slice(0, 7);
   const live = await liveCounts(req);
 
-  // Save this month's counts (replace the month's rows for the countries this user sees).
+  // Save this month's counts (replace the month's rows for the countries this user sees) — at most every 15 minutes:
+  // the Overview shows these figures too and is opened far more often.
   const countries = [...new Set(live.map((r) => r.country))];
-  if (countries.length) {
+  const fresh = countries.length ? await get(`SELECT MIN(updated_at) AS t FROM kpi_report_snapshots WHERE month = ? AND country IN (${countries.map(() => '?').join(',')})
+      AND updated_at > datetime('now', '-15 minutes')`, [month, ...countries]) : null;
+  const saved = countries.length ? await get(`SELECT COUNT(DISTINCT country) AS n FROM kpi_report_snapshots WHERE month = ? AND country IN (${countries.map(() => '?').join(',')})
+      AND updated_at > datetime('now', '-15 minutes')`, [month, ...countries]) : null;
+  if (countries.length && !(fresh && fresh.t && saved && Number(saved.n) === countries.length)) {
     await run(`DELETE FROM kpi_report_snapshots WHERE month = ? AND country IN (${countries.map(() => '?').join(',')})`, [month, ...countries]);
     for (const r of live) {
       await run(`INSERT OR REPLACE INTO kpi_report_snapshots (month, country, asset_type, total, active, broken, stock, checked, missing, no_serial, no_code, no_pc_ad, dup_serial, updated_at)

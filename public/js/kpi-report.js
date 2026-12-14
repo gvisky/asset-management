@@ -84,10 +84,10 @@
   }
 
   // ── headline: takeaway + cards ───────────────────────────────────────────────
-  function headline(s) {
+  function headline(s, el = {}) {
     const cur = agg(pick(s.month, s)); const pm = prevMonth(s.month); const prv = pm ? agg(pick(pm, s)) : null;
     const where = (s.country || 'all countries') + (s.type ? ' · ' + s.type : '');
-    $('kr-take').replaceChildren('In ', b(mLabel(s.month)), ' (', where, '), ', b(fPct(cur.util), utilCls(cur.util)), ' of ', b(fInt(cur.total)),
+    (el.take || $('kr-take')).replaceChildren('In ', b(mLabel(s.month)), ' (', where, '), ', b(fPct(cur.util), utilCls(cur.util)), ' of ', b(fInt(cur.total)),
       ' assets were in use against the 85–90% target, and data quality was ', b(fPct(cur.dq), dqCls(cur.dq)), ' against 98%.');
     const delta = (k, unit, good) => {
       if (!prv || !prv.total || cur[k] == null || prv[k] == null) return h('span', { class: 'd' }, pm ? '—' : 'no earlier month saved yet');
@@ -96,20 +96,21 @@
       const cls = !good || !d ? 'd' : 'd ' + ((good === 'up') === (d > 0) ? 'kr-ok' : 'kr-bad');
       return h('span', { class: cls }, txt);
     };
-    const card = (label, value, cls, color, dl, note) => h('div', { class: 'kr-card', style: '--c:' + color },
-      h('span', { class: 'l' }, label), h('span', { class: 'v ' + (cls || '') }, value), dl, h('span', { class: 't' }, note));
-    $('kr-cards').replaceChildren(
-      card('Total assets', fInt(cur.total), '', '#1a56db', delta('total'), 'On the register'),
-      card('Utilisation', fPct(cur.util), utilCls(cur.util), '#1a56db', delta('util', 'pts', 'up'), 'Active ÷ all · target 85–90%'),
-      card('Data quality', fPct(cur.dq), dqCls(cur.dq), '#16a34a', delta('dq', 'pts', 'up'), 'Target 98%'),
-      card('Needs attention', fInt(cur.missing), '', '#f59e0b', delta('missing', '', 'down'), 'Records missing info'),
-      card('Broken', fInt(cur.broken), '', '#ef4444', delta('broken', '', 'down'), 'Repair, keep for parts or dispose'),
-      card('In stock (idle)', fInt(cur.stock), '', '#0ea5e9', delta('stock', '', 'down'), 'Ready to redeploy'),
-    );
+    const card = (key, label, value, cls, color, dl, note) => ({ key, node: h('div', { class: 'kr-card', style: '--c:' + color },
+      h('span', { class: 'l' }, label), h('span', { class: 'v ' + (cls || '') }, value), dl, h('span', { class: 't' }, note)) });
+    const all = [
+      card('total', 'Total assets', fInt(cur.total), '', '#1a56db', delta('total'), 'On the register'),
+      card('util', 'Utilisation', fPct(cur.util), utilCls(cur.util), '#1a56db', delta('util', 'pts', 'up'), 'Active ÷ all · target 85–90%'),
+      card('dq', 'Data quality', fPct(cur.dq), dqCls(cur.dq), '#16a34a', delta('dq', 'pts', 'up'), 'Target 98%'),
+      card('missing', 'Needs attention', fInt(cur.missing), '', '#f59e0b', delta('missing', '', 'down'), 'Records missing info'),
+      card('broken', 'Broken', fInt(cur.broken), '', '#ef4444', delta('broken', '', 'down'), 'Repair, keep for parts or dispose'),
+      card('stock', 'In stock (idle)', fInt(cur.stock), '', '#0ea5e9', delta('stock', '', 'down'), 'Ready to redeploy'),
+    ];
+    (el.cards || $('kr-cards')).replaceChildren(...all.filter((c) => !el.only || el.only.includes(c.key)).map((c) => c.node));
   }
 
   // ── highlights / lowlights / recommendations ─────────────────────────────────
-  function insights(s) {
+  function insights(s, target) {
     const cells = pick(s.month, s).map((r) => ({ ...r, util: pct(r.active, r.total) })).filter((c) => c.total >= MIN_GROUP).sort((a, b2) => a.util - b2.util);
     const all = agg(pick(s.month, s));
     const first = D.months[0]; const dq0 = agg(pick(first, s)).dq;
@@ -131,7 +132,7 @@
     if (top) rec.push(['Fix the ', b(fInt(top[1])), ' records with “', b(top[0]), '” first (Needs Attention) to move data quality toward 98%.']);
     if (all.broken) rec.push(['Run the parts check on the ', b(fInt(all.broken)), ' Broken assets, then repair, keep for spare parts or dispose.']);
     if (cells.some((c) => c.util > T.utilHigh && c.stock === 0)) rec.push(['Groups above 90% with no stock left have no spare for a breakdown — plan a small buffer: ' + cells.filter((c) => c.util > T.utilHigh && c.stock === 0).slice(0, 3).map((c) => `${c.asset_type} in ${c.country}`).join('; ') + '.']);
-    $('kr-ins').replaceChildren(box('Highlights', C.ok, hi), box('Lowlights', C.bad, lo), box('Recommendations', C.util, rec));
+    (target || $('kr-ins')).replaceChildren(box('Highlights', C.ok, hi), box('Lowlights', C.bad, lo), box('Recommendations', C.util, rec));
   }
 
   // ── charts ───────────────────────────────────────────────────────────────────
@@ -179,8 +180,8 @@
     return countries.map((c) => ({ country: c, ...agg(pick(s.month, { ...s, country: c })) })).filter((d) => d.total).sort((a, b2) => b2.total - a.total);
   }
 
-  function countryChart(s) {
-    const box = $('kr-country-chart'); const data = byCountry(s);
+  function countryChart(s, target) {
+    const box = target || $('kr-country-chart'); const data = byCountry(s);
     if (!data.length) return msg(box, 'No data for this selection.');
     const W = box.clientWidth; const H = 250; const m = { t: 20, r: 8, b: 26, l: 38 };
     const svg = S('svg', { width: W, height: H, role: 'img', 'aria-label': 'Utilisation and data quality by country against targets' });
@@ -259,10 +260,10 @@
     });
   }
 
-  function reasons(s) {
+  function reasons(s, target) {
     const a = agg(pick(s.month, s));
     const rows = REASONS.map(([k, l]) => ({ label: l, n: a[k] })).filter((r) => r.n > 0).sort((x, y) => y.n - x.n);
-    hbar($('kr-reasons'), rows, 'label', C.reason, 'Records needing attention by reason', (r) => fInt(r.n) + ' records · ' + fPct(pct(r.n, a.checked)) + ' of checked assets');
+    hbar(target || $('kr-reasons'), rows, 'label', C.reason, 'Records needing attention by reason', (r) => fInt(r.n) + ' records · ' + fPct(pct(r.n, a.checked)) + ' of checked assets');
   }
 
   function models(s) {
@@ -277,7 +278,7 @@
 
   // ── render ───────────────────────────────────────────────────────────────────
   function render() {
-    if (!D) return;
+    if (!D || !$('kr-country')) return;   // the KPI Report page only (the Overview redraws its own boxes)
     const s = sel();
     headline(s); insights(s); trend(s); countryChart(s); statusChart(s); matrix(s); reasons(s); models(s);
   }
@@ -292,5 +293,19 @@
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
   window.addEventListener('beforeprint', render);
   window.addEventListener('afterprint', render);
-  document.addEventListener('DOMContentLoaded', () => { $('kr-print').addEventListener('click', () => window.print()); load(); });
+  document.addEventListener('DOMContentLoaded', () => { if (!$('kr-take')) return; $('kr-print').addEventListener('click', () => window.print()); load(); });
+
+  // The Overview (js/dashboard.js) shows the same figures: one answer from /api/kpi-report, drawn into its own boxes
+  // with the same rules, so both pages always agree. els = { take, cards, only, ins, country, reasons }.
+  window.KPIReport = {
+    summary(data, country, els) {
+      D = data;
+      const s = { country: country || '', type: '', month: D.month };
+      if (s.country && !D.rows.some((r) => r.country === s.country)) s.country = '';
+      if (els.take || els.cards) headline(s, els);
+      if (els.ins) insights(s, els.ins);
+      if (els.country) countryChart(s, els.country);
+      if (els.reasons) reasons(s, els.reasons);
+    },
+  };
 })();

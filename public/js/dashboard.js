@@ -203,6 +203,7 @@ async function loadStats() {
 
     renderScopeSwitch(scopedTo);
     renderKpis(stats, scopedTo);
+    loadKpiSummary();
     renderBreakdowns(stats, scopedTo);
     renderLegends();
 
@@ -235,6 +236,23 @@ async function loadStats() {
     showToast('Failed to load dashboard stats', 'error');
   }
 }
+
+// ── KPI summary (the KPI Report's figures) for the chosen country — one answer from /api/kpi-report, kept for the visit ──
+let kpiData = null, kpiLoading = null;
+async function loadKpiSummary() {
+  const sec = document.getElementById('ov-kr');
+  if (!sec || typeof KPIReport === 'undefined') return;
+  try {
+    if (!kpiData) kpiData = await (kpiLoading || (kpiLoading = apiGet('/api/kpi-report')));
+  } catch { sec.hidden = true; return; }          // no Asset Inventory access
+  if (!kpiData.rows || !kpiData.rows.length) { sec.hidden = true; return; }
+  sec.hidden = false;
+  const $k = (id) => document.getElementById(id);
+  KPIReport.summary(kpiData, dashScope, { take: $k('ov-kr-take'), cards: $k('ov-kr-cards'), only: ['util', 'dq', 'missing'],
+    ins: $k('ov-kr-ins'), country: $k('ov-kr-country'), reasons: $k('ov-kr-reasons') });
+}
+let kpiRt = 0;
+window.addEventListener('resize', () => { clearTimeout(kpiRt); kpiRt = setTimeout(() => { if (kpiData) loadKpiSummary(); }, 200); });
 
 // Shared tile (same look as the asset KPI tiles). `sub` is ready-made HTML.
 function kpiTile({ label, color, value, href, sub }) {
