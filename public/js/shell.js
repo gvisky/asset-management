@@ -69,8 +69,9 @@
       ['Infrastructure', 'nav-otact', '/ot-activity.html', 'OT activity', 'clock', f.otAdmin || (f.it && (f.admin || f.editor)), [], 'tab'],
       ['Infrastructure', 'nav-health', '/system-health.html', 'Monitoring', 'pulse', f.it],
       ['Finance', 'nav-budget', '/budget.html', 'Budget', 'money', f.itAdmin],
-      ['Insights', 'nav-reports', '/reports.html', 'Reports', 'report', f.asset, ['/kpi.html', '/snipeit-check.html', '/snipeit-update.html', '/sap-mapping.html']],
+      ['Insights', 'nav-reports', '/reports.html', 'Reports', 'report', f.asset, ['/kpi.html', '/kpi-report.html', '/snipeit-check.html', '/snipeit-update.html', '/sap-mapping.html']],
       ['Insights', 'nav-kpi', '/kpi.html', 'KPIs', 'kpi', f.asset, [], 'tab'],
+      ['Insights', 'nav-kpi-report', '/kpi-report.html', 'KPI Report', 'kpi', f.asset, [], 'tab'],
       ['Insights', 'nav-videos', '/videos.html', 'Videos', 'video', f.it && (f.admin || f.editor), [], 'tab'],
       ['Admin', 'nav-users', '/users.html', 'Users & access', 'lock', f.globalAdmin],
       ['Admin', 'nav-activity', '/activity.html', 'Audit log & activities', 'scroll', f.globalAdmin],
@@ -92,7 +93,7 @@
   // Families of pages shown as one set of tabs (docs/UX-REDESIGN.md, phase 4). Each page keeps its address.
   const FAMILIES = [
     [['/user-inventory.html', 'Users'], ['/leavers.html', 'Leavers']],
-    [['/reports.html', 'Reports'], ['/kpi.html', 'KPIs'], ['/videos.html', 'Videos']],
+    [['/reports.html', 'Reports'], ['/kpi.html', 'KPIs'], ['/kpi-report.html', 'KPI Report'], ['/videos.html', 'Videos']],
     [['/stocktake.html', 'Stocktake'], ['/labels.html', 'QR labels']],
     [['/ot-reports.html', 'OT reports'], ['/ot-attention.html', 'OT needs attention'], ['/ot-activity.html', 'OT activity']],
   ];

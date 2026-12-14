@@ -262,7 +262,7 @@ function applyAssetGating() {
 
   const assetPages = ['/', '/index.html', '/inventory.html',
     '/server-inventory.html', '/devices.html', '/maintenance.html', '/licenses.html', '/reports.html',
-    '/stocktake.html', '/scan.html', '/labels.html', '/kpi.html', '/network-map.html'];
+    '/stocktake.html', '/scan.html', '/labels.html', '/kpi.html', '/kpi-report.html', '/network-map.html'];
   if (assetPages.includes(window.location.pathname)) {
     window.location.href = '/home.html';   // their own Overview (phase 5)
   }

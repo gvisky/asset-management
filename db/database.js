@@ -1221,6 +1221,24 @@ async function migrate() {
       country  TEXT NOT NULL,
       data     TEXT NOT NULL,
       PRIMARY KEY (month, country));`);
+  // KPI Report: counts per month × country × asset type (routes/kpi-report.js), refreshed on each view
+  // of the current month, so the report can compare months and add groups up with the right weights.
+  await backend.script(`CREATE TABLE IF NOT EXISTS kpi_report_snapshots (
+      month       TEXT NOT NULL,
+      country     TEXT NOT NULL,
+      asset_type  TEXT NOT NULL,
+      total       INTEGER DEFAULT 0,
+      active      INTEGER DEFAULT 0,
+      broken      INTEGER DEFAULT 0,
+      stock       INTEGER DEFAULT 0,
+      checked     INTEGER DEFAULT 0,               -- assets checked for missing info (exempt types left out)
+      missing     INTEGER DEFAULT 0,               -- checked assets with at least one missing item
+      no_serial   INTEGER DEFAULT 0,
+      no_code     INTEGER DEFAULT 0,
+      no_pc_ad    INTEGER DEFAULT 0,
+      dup_serial  INTEGER DEFAULT 0,
+      updated_at  TEXT DEFAULT (datetime('now')),
+      PRIMARY KEY (month, country, asset_type));`);
 
   // "My devices": a personal link IT sends to a staff member, who checks (by their work email) and confirms
   // the assets registered to them (routes/confirm.js). Only a hash of the link's secret is stored.
