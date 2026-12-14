@@ -1,10 +1,11 @@
 [
   {
     "date": "2026-12-14",
-    "title": "New fonts across the app",
+    "title": "New look across the app (from the KPI Report design)",
     "items": [
-      "The whole app now uses the KPI Report fonts: Inter for text and Source Serif 4 for the big numbers in the summary cards — also for Vietnamese.",
-      "The fonts come with the app (no outside requests), so every PC and phone shows the same letters; before, many PCs fell back to Segoe UI or Arial."
+      "The whole app now uses the KPI Report design: Inter for text and Source Serif 4 for the big numbers in the summary cards — also for Vietnamese.",
+      "Warm background, soft white cards with a thin border (no coloured top bars), quiet table headers without capitals, white drop-down lists with a thin arrow.",
+      "The fonts come with the app (no outside requests), so every PC and phone shows the same letters."
     ]
   },
   {
