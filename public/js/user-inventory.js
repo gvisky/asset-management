@@ -7,7 +7,7 @@ let canEditUsers = false;   // only IT admin may edit User Inventory records
 const USER_TYPES = ['', 'Hayat Member', 'No Hayat Member'];
 const STATUSES   = ['Active', 'to be delete', 'pending delete', 'jira ticket', 'deleted'];
 // Display labels for stored status values (value kept stable for the backend).
-const STATUS_LABELS = { 'pending delete': 'Confirmed Delete', 'jira ticket': 'Deleted Jira ticket' };
+const STATUS_LABELS = { 'pending delete': 'Confirmed Delete', 'jira ticket': 'Deleted Jira ticket', 'deleted': 'Deleted' };
 function statusLabel(s) { return STATUS_LABELS[s] || s; }
 
 function statusPill(s) {
@@ -342,10 +342,11 @@ function jiraKey(url) {
 }
 function jiraCell(p) {
   const link = p.jira_link || '';
-  if (p.status !== 'jira ticket' && !link) return '';
+  const jiraStatus = p.status === 'jira ticket' || p.status === 'deleted';   // the ticket stays on record once the user is Deleted
+  if (!jiraStatus && !link) return '';
   const safe = /^https?:\/\//i.test(link);
   const open = safe ? `<a class="jira-link" href="microsoft-edge:${esc(link)}" title="Opens in Microsoft Edge (other browsers are blocked) — ${esc(link)}">🔗 ${esc(jiraKey(link))} · open in Edge</a>` : '';
-  const box = canEditUsers && p.status === 'jira ticket'
+  const box = canEditUsers && jiraStatus
     ? `<input class="form-control jira-in" type="url" value="${esc(link)}" placeholder="Paste the Jira ticket link" title="Paste the link of the deletion ticket from Jira (https://…)"
          onchange="savePerson(${p.id}, 'jira_link', this.value.trim())">` : '';
   return `<div class="jira-cell">${box}${open}</div>`;
