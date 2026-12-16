@@ -954,6 +954,8 @@ async function migrate() {
   // Department & Cost Center on the person (editable by HR/IT; seeded from their assets).
   if (!pcols.includes('department'))  await backend.run("ALTER TABLE personnel ADD COLUMN department TEXT DEFAULT ''");
   if (!pcols.includes('cost_center')) await backend.run("ALTER TABLE personnel ADD COLUMN cost_center TEXT DEFAULT ''");
+  // Status "Deleted Jira ticket": the link to the deletion ticket in Jira (pasted by IT).
+  if (!pcols.includes('jira_link')) await backend.run("ALTER TABLE personnel ADD COLUMN jira_link TEXT DEFAULT ''");
 
   // Rename asset status 'Retired' -> 'Stock'. SQLite can't alter a CHECK
   // constraint in place, so rebuild the table (existing rows are remapped).

@@ -2263,3 +2263,9 @@ select.filter-select, select.form-control, .lk-v select {
 }
 select.filter-select:focus, select.form-control:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
 .form-control, .search-box input { border-color: var(--border); }
+
+/* Users: the Jira ticket of a "Deleted Jira ticket" person (box + link that opens Edge) */
+.jira-cell { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; width: 168px; }
+.jira-cell .jira-in { padding: 4px 8px; font-size: 12px; }
+.jira-link { font-size: 12px; font-weight: 500; color: var(--brand); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jira-link:hover { text-decoration: underline; }
