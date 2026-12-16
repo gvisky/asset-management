@@ -773,7 +773,7 @@ async function initSchema() {
       display_name  TEXT    DEFAULT '',
       email         TEXT    DEFAULT '',
       user_type     TEXT    DEFAULT '',     -- HR sets: 'Hayat Member' / 'No Hayat Member'
-      status        TEXT    NOT NULL DEFAULT 'Active',  -- IT sets: to be delete / pending delete / deleted
+      status        TEXT    NOT NULL DEFAULT 'Active',  -- IT sets: to be delete / pending delete / jira ticket ("Deleted Jira ticket") / deleted
       company_name  TEXT    DEFAULT '',
       position      TEXT    DEFAULT '',
       leaving_date  TEXT    DEFAULT '',

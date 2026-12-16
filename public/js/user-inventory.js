@@ -5,15 +5,15 @@ const PAGE_SIZE = 50;
 let canEditUsers = false;   // only IT admin may edit User Inventory records
 
 const USER_TYPES = ['', 'Hayat Member', 'No Hayat Member'];
-const STATUSES   = ['Active', 'to be delete', 'pending delete', 'deleted'];
+const STATUSES   = ['Active', 'to be delete', 'pending delete', 'jira ticket', 'deleted'];
 // Display labels for stored status values (value kept stable for the backend).
-const STATUS_LABELS = { 'pending delete': 'Confirmed Delete' };
+const STATUS_LABELS = { 'pending delete': 'Confirmed Delete', 'jira ticket': 'Deleted Jira ticket' };
 function statusLabel(s) { return STATUS_LABELS[s] || s; }
 
 function statusPill(s) {
   const map = {
     'Active': 'badge-active', 'to be delete': 'badge-retired',
-    'pending delete': 'badge-broken', 'deleted': 'badge-broken',
+    'pending delete': 'badge-broken', 'jira ticket': 'badge-broken', 'deleted': 'badge-broken',
   };
   return `<span class="badge ${map[s] || ''}">${statusLabel(s)}</span>`;
 }
@@ -296,7 +296,7 @@ function renderTable(rows) {
         </td>
         <td>
           ${canEditUsers
-            ? `<select class="form-control" style="width:132px;padding:5px 6px" onchange="savePerson(${p.id}, 'status', this.value)">${optionList(STATUSES, p.status, STATUS_LABELS)}</select>`
+            ? `<select class="form-control" style="width:168px;padding:5px 28px 5px 8px" onchange="savePerson(${p.id}, 'status', this.value)">${optionList(STATUSES, p.status, STATUS_LABELS)}</select>`
             : statusPill(p.status)}
         </td>
         <td class="text-muted text-sm wrap-cell">${esc(p.company_name) || '—'}</td>
@@ -396,6 +396,7 @@ async function loadSummary() {
       tile('Hayat: No', '#dc2626', r => r.user_type === 'No Hayat Member', '', 'No Hayat Member'),
       tile('To Be Delete', '#ca8a04', r => r.status === 'to be delete', 'to be delete'),
       tile('Confirmed Delete', '#ea580c', r => r.status === 'pending delete', 'pending delete'),
+      tile('Deleted Jira ticket', '#9333ea', r => r.status === 'jira ticket', 'jira ticket'),
       tile('Deleted', '#b91c1c', r => r.status === 'deleted', 'deleted'),
     ]);
   } catch (e) { /* ignore */ }

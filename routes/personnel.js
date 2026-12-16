@@ -15,7 +15,10 @@ const { parseCsv } = require('../lib/directory-import');
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
 const USER_TYPES = ['', 'Hayat Member', 'No Hayat Member'];
-const STATUSES   = ['Active', 'to be delete', 'pending delete', 'deleted'];
+const STATUSES   = ['Active', 'to be delete', 'pending delete', 'jira ticket', 'deleted'];   // 'jira ticket' = shown as "Deleted Jira ticket"
+// A status as typed in a spreadsheet / the page: the stored value or its label, any case ("Confirmed Delete" → 'pending delete').
+const STATUS_ALIAS = { 'confirmed delete': 'pending delete', 'deleted jira ticket': 'jira ticket' };
+const normStatus = (v) => { const t = String(v == null ? '' : v).trim().toLowerCase(); return STATUS_ALIAS[t] || STATUSES.find(x => x.toLowerCase() === t) || ''; };
 
 // "Needs check" rules for people (table alias p). Resource accounts (shared mailboxes / groups) are never flagged.
 const AD_MISSING_SQL = `((SELECT value FROM app_meta WHERE key = 'ad_last_import') IS NOT NULL
@@ -146,7 +149,7 @@ router.post('/', wrap(async (req, res) => {
   if (!display_name || !email) return res.status(400).json({ error: 'Display name and email are required' });
   const country = resolveScopedCountry(req, normCountry(b.country), 'Vietnam');
   const user_type = USER_TYPES.includes(b.user_type) ? b.user_type : '';
-  const status = STATUSES.includes(b.status) ? b.status : 'Active';
+  const status = normStatus(b.status) || 'Active';
   // TH/MY use a different scheme — don't store VN cost centers for them.
   const department  = country === 'Vietnam' ? (b.department || '')  : '';
   const cost_center = country === 'Vietnam' ? (b.cost_center || '') : '';
@@ -201,7 +204,7 @@ router.post('/import-sync', wrap(async (req, res) => {
       const existing = await get('SELECT * FROM personnel WHERE id = ?', [id]);
       if (!existing || !inScope(req, existing.country)) { skipped++; continue; }
       const ut = USER_TYPES.includes(data.user_type) ? data.user_type : existing.user_type;
-      const st = STATUSES.includes(data.status) ? data.status : existing.status;
+      const st = normStatus(data.status) || existing.status;
       const fields = PERS_WRITABLE.map(c => c.field);
       const vals = fields.map(f => f === 'user_type' ? ut : f === 'status' ? st
         : (data[f] !== undefined ? data[f] : existing[f]));
@@ -211,7 +214,7 @@ router.post('/import-sync', wrap(async (req, res) => {
     } else {
       if (!data.display_name && !data.email) { skipped++; continue; }
       if (!USER_TYPES.includes(data.user_type)) data.user_type = '';
-      if (!STATUSES.includes(data.status)) data.status = 'Active';
+      data.status = normStatus(data.status) || 'Active';
       const fields = PERS_WRITABLE.map(c => c.field);
       const cols = [...fields, 'touched'];
       const vals = [...fields.map(f => data[f] || ''), 1];
@@ -414,8 +417,8 @@ router.put('/:id', wrap(async (req, res) => {
     sets.push('leaving_date = ?'); params.push(ld);
   }
   if ('status' in req.body) {
-    const st = req.body.status;
-    if (!STATUSES.includes(st)) return res.status(400).json({ error: 'Invalid status' });
+    const st = normStatus(req.body.status);
+    if (!st) return res.status(400).json({ error: 'Invalid status' });
     // Status is set manually only — no preconditions, no auto-transition.
     sets.push('status = ?'); params.push(st);
     sets.push("status_changed_at = datetime('now')");

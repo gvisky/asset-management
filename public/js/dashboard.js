@@ -334,6 +334,7 @@ function renderPersonnel() {
     { label: 'Leaving set',      color: '#d97706', test: r => r.leaving === 1,                    params: {} },
     { label: 'To Be Delete',     color: '#ca8a04', test: r => r.status === 'to be delete',        params: { status: 'to be delete' } },
     { label: 'Confirmed Delete', color: '#ea580c', test: r => r.status === 'pending delete',      params: { status: 'pending delete' } },
+    { label: 'Deleted Jira ticket', color: '#9333ea', test: r => r.status === 'jira ticket',     params: { status: 'jira ticket' } },
     { label: 'Deleted',          color: '#b91c1c', test: r => r.status === 'deleted',             params: { status: 'deleted' } },
   ];
   const count = (m, country) => rows.filter(r => (!country || r.country === country) && m.test(r)).reduce((n, r) => n + r.cnt, 0);
