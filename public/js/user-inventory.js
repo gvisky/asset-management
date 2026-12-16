@@ -895,7 +895,8 @@ const HrShare = (() => {
     document.body.insertAdjacentHTML('beforeend', `<div class="modal-overlay" id="hrs-ov" data-drawer><div class="modal">
       <div class="modal-header"><span class="modal-title">📤 Share the staff list with HR</span><button class="modal-close" type="button" onclick="document.getElementById('hrs-ov').classList.remove('open')">✕</button></div>
       <div class="modal-body"><p class="text-muted text-sm" style="margin:0 0 6px">One link per country. HR opens it without logging in, ticks who no longer works here and presses Send.
-        The answers appear at the top of User Inventory, where IT sets each person to <b>No Hayat Member</b>. A link works 14 days; a new link stops the old one.</p>
+        The answers appear at the top of User Inventory, where IT sets each person to <b>No Hayat Member</b>.
+        On the same link HR can also do <b>↩ Return — e-signed</b>: the leaver and HR both sign, the asset goes back to Stock / Broken with a PDF record, and IT gets a notification. A link works 14 days; a new link stops the old one.</p>
         <div id="hrs-body"><p class="text-muted">Loading…</p></div></div>
       <div class="modal-footer"><button class="btn btn-ghost" type="button" onclick="document.getElementById('hrs-ov').classList.remove('open')">Close</button></div></div></div>`);
   }

@@ -19,13 +19,18 @@
      POST /api/hr-review/reports/apply   { ids: [] }
    Public (no login; the secret is the key; limited per network address):
      POST /api/hr-review/public/open    { token }                                → { country, expires_at, people[] }
-     POST /api/hr-review/public/submit  { token, reporter, items: [{ person_id, leaving_date, note }] } */
+     POST /api/hr-review/public/submit  { token, reporter, items: [{ person_id, leaving_date, note }] }
+     POST /api/hr-review/public/assets  { token }                                → { assets[] } held by people of the country
+     POST /api/hr-review/public/return  { token, asset_id, reporter, status, note, signature, hr_signature }
+       "↩ Return — e-signed" done by HR (far sites: Thailand, Malaysia …): the person returning it AND the HR member
+       sign; same rules and PDF record as a return in Asset Inventory (routes/custody.js), IT is notified. */
 const express = require('express');
 const crypto = require('crypto');
 const { get, all, run, audit, notify } = require('../db/database');
 const { requireAuth, isITAdmin } = require('../middleware/auth');
 const { clientIp } = require('../lib/activity');
 const { CORE_COUNTRIES } = require('../lib/countries');
+const { recordCustody, holderPerson, readSignature } = require('./custody');
 
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 const LINK_DAYS = 14;
@@ -167,6 +172,61 @@ pub.post('/submit', wrap(async (req, res) => {
       message: `HR (${reporter}) reported ${added} person(s) in ${l.country} as no longer working — check User Inventory.` });
   }
   res.json({ ok: true, added, skipped });
+}));
+
+// ── Return — e-signed, by HR ─────────────────────────────────────────────────
+// Assets of the country that have a holder; the holder's leaver signs (status / No Hayat Member / leaving date /
+// HR already reported) put them first, so HR collects from leavers.
+const LEAVER_STATUSES = ['to be delete', 'pending delete', 'jira ticket', 'deleted'];
+const localPart = (email) => String(email || '').split('@')[0].trim().toLowerCase();
+async function heldAssets(country) {
+  const assets = await all(`SELECT id, asset_s4, asset_code, asset_type, brand_model, serial_no, computer_no, user_name, ad_name, location, status, user_locked
+    FROM assets WHERE deleted_at IS NULL AND country = ? AND (TRIM(COALESCE(user_name, '')) <> '' OR TRIM(COALESCE(ad_name, '')) <> '')`, [country]);
+  const people = await all('SELECT id, display_name, email, status, user_type, leaving_date, department FROM personnel WHERE country = ?', [country]);
+  const reported = new Set((await all("SELECT person_id FROM hr_review_reports WHERE country = ? AND status = 'open'", [country])).map(r => r.person_id));
+  const byAd = new Map(), byName = new Map();
+  for (const p of people) { if (p.email) byAd.set(localPart(p.email), p); if (p.display_name) byName.set(p.display_name.trim().toLowerCase(), p); }
+  return assets.map(a => {
+    const p = byAd.get(String(a.ad_name || '').trim().toLowerCase()) || byName.get(String(a.user_name || '').trim().toLowerCase()) || null;
+    const why = !p ? '' : LEAVER_STATUSES.includes(p.status) ? 'leaving (IT status)' : p.user_type === 'No Hayat Member' ? 'no longer working'
+      : reported.has(p.id) ? 'reported by HR' : p.leaving_date ? `last day ${p.leaving_date}` : '';
+    return { id: a.id, code: a.asset_s4 || a.asset_code || '#' + a.id, type: a.asset_type || '', model: a.brand_model || '', serial: a.serial_no || '',
+      computer: a.computer_no || '', site: a.location && a.location !== '0' ? a.location : '', holder: (p && p.display_name) || a.user_name || a.ad_name, email: (p && p.email) || '',
+      department: (p && p.department) || '', leaver: !!why, why, locked: !!a.user_locked };
+  }).sort((x, y) => (y.leaver - x.leaver) || String(x.holder).localeCompare(String(y.holder)));
+}
+
+pub.post('/assets', wrap(async (req, res) => {
+  const l = await linkOf(req, res); if (!l) return;
+  res.json({ country: l.country, assets: await heldAssets(l.country) });
+}));
+
+pub.post('/return', wrap(async (req, res) => {
+  const l = await linkOf(req, res); if (!l) return;
+  const b = req.body || {};
+  const reporter = str(b.reporter, 80);
+  if (reporter.length < 2) return res.status(400).json({ error: 'Please type your name (HR).' });
+  const sig = readSignature(b.signature);
+  if (!sig) return res.status(400).json({ error: 'The person returning it must sign in the first box.' });
+  const hrSig = readSignature(b.hr_signature);
+  if (!hrSig) return res.status(400).json({ error: 'HR must sign in the second box.' });
+  const a = await get('SELECT * FROM assets WHERE id = ? AND deleted_at IS NULL', [Number(b.asset_id)]);
+  if (!a || a.country !== l.country) return res.status(404).json({ error: 'This asset is not on the list for this country.' });
+  if (!String(a.user_name || '').trim() && !String(a.ad_name || '').trim()) return res.status(400).json({ error: 'This asset has already been returned.' });
+  const status = b.status === 'Broken' ? 'Broken' : 'Stock';
+  const person = await holderPerson(a);
+  const actor = { username: `HR link (${l.country}): ${reporter}`, full_name: reporter };
+  let r;
+  try {
+    r = await recordCustody(actor, a, { kind: 'return', person, holder: { user_name: '', ad_name: '' }, status,
+      note: str(b.note, 500), sig, receiver: { name: reporter, signature: hrSig } });
+  } catch (e) {
+    if (e.code === 'holder_locked') return res.status(403).json({ error: 'IT must unlock this asset first (an earlier change waits for the SAP update). Please contact IT.' });
+    throw e;
+  }
+  await notify({ audience: 'IT', country: l.country, scope: 'assets', level: 'info',
+    message: `HR (${reporter}) took back "${a.asset_s4 || a.asset_code || a.brand_model || '#' + a.id}" from ${person.name || '—'} in ${l.country} — ${status === 'Broken' ? 'Broken' : 'back to Stock'} (e-signed record #${r.docId}).` });
+  res.json({ ok: true, docId: r.docId, status });
 }));
 
 module.exports = { admin, pub };
