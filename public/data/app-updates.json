@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-16",
+    "title": "HR link: only HR signs a return; clearer tabs",
+    "items": [
+      "↩ Return assets — e-signed on the HR link now needs only the HR signature: the person has usually left already. The PDF says HR received it back for them.",
+      "The two tabs '👥 Who has left' and '↩ Return assets — e-signed' are now big buttons; the open one is blue."
+    ]
+  },
+  {
+    "date": "2026-12-16",
     "title": "Share with HR: '↩ Return — e-signed' by HR",
     "items": [
       "The HR link (Users → 📤 Share with HR) has a second tab, '↩ Return assets — e-signed', so HR in far sites (Thailand, Malaysia …) can take equipment back from leavers.",
