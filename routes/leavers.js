@@ -1,7 +1,7 @@
 /* Leavers — return checklist per person (HR and IT).
 
    Who: people of your countries with a Leaving Date from 120 days ago to 60 days ahead, or marked
-   "to be delete" / "pending delete" in User Inventory.
+   "to be delete" / "pending delete" / "jira ticket" (Deleted Jira ticket) in User Inventory.
    What to get back / switch off (one row each in leaver_items, remembered):
      asset:<id>    every asset they hold — done automatically when it is returned (e-signed return) or
                    given to someone else; the date counts for the 7-day recovery KPI
@@ -111,7 +111,7 @@ router.get('/', wrap(async (req, res) => {
   const cs = countrySql(req, 'country', '');
   const from = plusDays(today(), -120), to = plusDays(today(), 60);
   const people = await all(`SELECT id, display_name, email, country, department, position, status, leaving_date, ad_sam, ad_seen_at
-      FROM personnel WHERE ((leaving_date <> '' AND leaving_date BETWEEN ? AND ?) OR status IN ('to be delete', 'pending delete'))
+      FROM personnel WHERE ((leaving_date <> '' AND leaving_date BETWEEN ? AND ?) OR status IN ('to be delete', 'pending delete', 'jira ticket'))
       ${cs.clause ? 'AND ' + cs.clause : ''} ORDER BY leaving_date`, [from, to, ...cs.params]);
   const list = await checklists(people);
   for (const p of list) {

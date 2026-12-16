@@ -91,7 +91,7 @@ async function computeReclaim(req, daysIn) {
   for (const r of rows) {
     const country = r.country || '';
     if (country ? !inScope(req, country) : !!scopeList(req)) continue;
-    const leaver = !!((r.leaving_date && r.leaving_date <= today) || ['to be delete', 'pending delete', 'deleted'].includes(r.person_status));
+    const leaver = !!((r.leaving_date && r.leaving_date <= today) || ['to be delete', 'pending delete', 'jira ticket', 'deleted'].includes(r.person_status));
     const inactive = !r.last_activity || r.last_activity < cutoff;
     if (!leaver && !inactive) continue;
     const daysIdle = r.last_activity ? Math.floor((Date.parse(asOf) - Date.parse(r.last_activity)) / 86400000) : null;
