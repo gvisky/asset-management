@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-16",
+    "title": "Users: Jira ticket stays on Deleted users",
+    "items": [
+      "Users with status Deleted keep showing their Jira ticket link (open in Edge), and IT admins can still paste or change it there.",
+      "The status 'deleted' is now shown as 'Deleted' everywhere on the page and in filters."
+    ]
+  },
+  {
+    "date": "2026-12-16",
     "title": "Users: Jira ticket link for 'Deleted Jira ticket'",
     "items": [
       "When a user's status is 'Deleted Jira ticket', a box appears under the status to paste the Jira ticket link (IT admins).",
