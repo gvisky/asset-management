@@ -91,7 +91,7 @@
   }
 
   const assetLine = (a) => `<div class="cus-asset"><b>${esc(a.asset_s4 || a.asset_code || '#' + a.id)}</b> · ${esc(a.brand_model || '')} · SN ${esc(a.serial_no || '—')}
-    <span class="text-muted">· ${esc(a.country || '')}${a.location ? ' · ' + esc(a.location) : ''}</span></div>`;
+    <span class="text-muted">· ${esc(a.country || '')}${a.location && a.location !== '0' ? ' · ' + esc(a.location) : ''}</span></div>`;
 
   window.custodyHandover = function (a, onDone) {
     let picked = null;

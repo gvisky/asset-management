@@ -1,6 +1,16 @@
 [
   {
     "date": "2026-12-16",
+    "title": "Share with HR: '↩ Return — e-signed' by HR",
+    "items": [
+      "The HR link (Users → 📤 Share with HR) has a second tab, '↩ Return assets — e-signed', so HR in far sites (Thailand, Malaysia …) can take equipment back from leavers.",
+      "Leavers' laptops / devices are listed first; HR picks Good → Stock or Broken, the person returning it signs, then HR signs.",
+      "The asset is returned at once with a PDF record carrying both signatures (on the asset, like any e-signed return), the Audit log shows the HR name, and IT gets a notification.",
+      "Assets still locked for the SAP update must be unlocked by IT first."
+    ]
+  },
+  {
+    "date": "2026-12-16",
     "title": "Users: Jira ticket stays on Deleted users",
     "items": [
       "Users with status Deleted keep showing their Jira ticket link (open in Edge), and IT admins can still paste or change it there.",

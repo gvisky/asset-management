@@ -74,11 +74,13 @@ router.get('/doc/:docId', wrap(async (req, res) => {
 }));
 
 // Shared: change the holder like an Asset Inventory edit (history + holder lock), store the signed PDF.
-async function record(req, res, a, { kind, person, holder, status, note, sig }) {
+// actor = { username, full_name } — an IT login, or "HR link (Thailand): <name>" for a return signed through the HR link.
+// receiver = { name, signature } — a second signature (the HR person taking the equipment back); optional.
+async function recordCustody(actor, a, { kind, person, holder, status, note, sig, receiver }) {
   const norm = (v) => String(v == null ? '' : v).trim();
   const holderChanged = ['user_name', 'ad_name'].filter(k => norm(a[k]) !== '' && norm(a[k]) !== norm(holder[k]));
   if (holderChanged.length && a.user_locked) {
-    return res.status(403).json({ code: 'holder_locked', error: 'User Name / AD Name are locked (an earlier holder change waits for the SAP update). An IT admin must unlock this record first.' });
+    throw Object.assign(new Error('User Name / AD Name are locked (an earlier holder change waits for the SAP update). An IT admin must unlock this record first.'), { status: 403, code: 'holder_locked' });
   }
   const ts = nowUtc();
   const lines = [];
@@ -86,29 +88,42 @@ async function record(req, res, a, { kind, person, holder, status, note, sig }) 
   if (norm(a.user_name) !== norm(holder.user_name)) changes.push(`User: "${norm(a.user_name) || '∅'}"→"${norm(holder.user_name) || '∅'}"`);
   if (norm(a.ad_name) !== norm(holder.ad_name)) changes.push(`AD Name: "${norm(a.ad_name) || '∅'}"→"${norm(holder.ad_name) || '∅'}"`);
   if (status && status !== a.status) changes.push(`Status: "${a.status || '∅'}"→"${status}"`);
-  lines.push(`${ts} UTC: ${kind === 'return' ? '↩ returned' : '✍ handed over'} (e-signed${person.name ? ' by ' + person.name : ''})${changes.length ? ' — ' + changes.join('; ') : ''} by ${req.user.username}`);
+  lines.push(`${ts} UTC: ${kind === 'return' ? '↩ returned' : '✍ handed over'} (e-signed${person.name ? ' by ' + person.name : ''}${receiver ? ', received by ' + receiver.name : ''})${changes.length ? ' — ' + changes.join('; ') : ''} by ${actor.username}`);
   let lock = a.user_locked;
-  if (holderChanged.length) { lock = 1; lines.push(`${ts} UTC: 🔒 locked — ${holderChanged.map(k => (k === 'user_name' ? 'User Name' : 'AD Name')).join(' & ')} changed by ${req.user.username} (IT admin to unlock)`); }
+  if (holderChanged.length) { lock = 1; lines.push(`${ts} UTC: 🔒 locked — ${holderChanged.map(k => (k === 'user_name' ? 'User Name' : 'AD Name')).join(' & ')} changed by ${actor.username} (IT admin to unlock)`); }
   const history = [a.history_usage, ...lines].filter(Boolean).join('\n');
 
   // Record first (to get its number for the PDF), then the PDF + fingerprint.
   const ctx = auditCtx.getStore();
+  const ip = (ctx && ctx.ip) || '';
   const ins = await run(`INSERT INTO asset_docs (asset_id, kind, person_id, person_name, person_email, note, country, created_by, ip)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [a.id, kind, person.id || null, person.name || '', person.email || '', note, a.country || '', req.user.username, (ctx && ctx.ip) || '']);
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [a.id, kind, person.id || null, person.name || '', person.email || '', note, a.country || '', actor.username, ip]);
   const docId = Number(ins.lastInsertRowid);
-  const pdf = await buildCustodyPdf({ kind, asset: a, person, note, signaturePng: sig, by: req.user.full_name || req.user.username,
-    when: nowLocal(), ip: (ctx && ctx.ip) || '', recordId: docId });
+  const pdf = await buildCustodyPdf({ kind, asset: a, person, note, signaturePng: sig, by: actor.full_name || actor.username,
+    when: nowLocal(), ip, recordId: docId, receiver });
   const sha = crypto.createHash('sha256').update(pdf).digest('hex');
   await run('UPDATE asset_docs SET pdf_b64 = ?, sha256 = ? WHERE id = ?', [pdf.toString('base64'), sha, docId]);
   await run(`UPDATE assets SET user_name = ?, ad_name = ?, status = COALESCE(?, status), date_assigned = CASE WHEN ? = 'handover' THEN date('now') ELSE date_assigned END,
        history_usage = ?, user_locked = ? WHERE id = ?`,
     [holder.user_name, holder.ad_name, status || null, kind, history, lock, a.id]);
   // Reuse flow: a return to Stock starts at "Returned"; a handover takes the asset out of the flow.
-  if (kind === 'return' && status === 'Stock') await run("UPDATE assets SET reuse_state = 'returned', reuse_grade = '', reuse_note = '', reuse_at = datetime('now'), reuse_by = ? WHERE id = ?", [req.user.username, a.id]);
+  if (kind === 'return' && status === 'Stock') await run("UPDATE assets SET reuse_state = 'returned', reuse_grade = '', reuse_note = '', reuse_at = datetime('now'), reuse_by = ? WHERE id = ?", [actor.username, a.id]);
   else await run("UPDATE assets SET reuse_state = '' WHERE id = ?", [a.id]);
-  await audit(req.user, kind === 'return' ? 'RETURN' : 'HANDOVER', a.id,
-    `${kind === 'return' ? 'Return' : 'Handover'} of "${a.asset_s4 || a.asset_code || a.brand_model || '#' + a.id}" ${kind === 'return' ? 'from' : 'to'} ${person.name || '—'} (e-signed, record #${docId})`);
-  res.json({ ok: true, docId, sha256: sha, locked: !!lock });
+  await audit(actor, kind === 'return' ? 'RETURN' : 'HANDOVER', a.id,
+    `${kind === 'return' ? 'Return' : 'Handover'} of "${a.asset_s4 || a.asset_code || a.brand_model || '#' + a.id}" ${kind === 'return' ? 'from' : 'to'} ${person.name || '—'}${receiver ? ', received by ' + receiver.name : ''} (e-signed, record #${docId})`);
+  return { ok: true, docId, sha256: sha, locked: !!lock };
+}
+async function record(req, res, a, opts) {
+  try { res.json(await recordCustody(req.user, a, opts)); }
+  catch (e) { if (!e.status) throw e; res.status(e.status).json({ code: e.code, error: e.message }); }
+}
+
+// Who returns an asset: its holder, found in User Inventory by AD Name / name when possible.
+async function holderPerson(a) {
+  const p = await get(`SELECT * FROM personnel WHERE (? <> '' AND LOWER(substr(email, 1, instr(email, '@') - 1)) = LOWER(?))
+      OR (? <> '' AND LOWER(display_name) = LOWER(?)) ORDER BY id LIMIT 1`, [a.ad_name || '', a.ad_name || '', a.user_name || '', a.user_name || '']);
+  return p ? { id: p.id, name: p.display_name, email: p.email, department: p.department }
+    : { id: null, name: a.user_name || a.ad_name, email: '', department: a.department };
 }
 
 router.post('/asset/:id/handover', requireRole('admin', 'editor'), wrap(async (req, res) => {
@@ -132,13 +147,12 @@ router.post('/asset/:id/return', requireRole('admin', 'editor'), wrap(async (req
   if (!sig) return res.status(400).json({ error: 'The person returning it must sign in the box.' });
   if (!String(a.user_name || '').trim() && !String(a.ad_name || '').trim()) return res.status(400).json({ error: 'This asset has no holder to return it from.' });
   const status = b.status === 'Broken' ? 'Broken' : 'Stock';
-  // Who returns it: the holder (found in User Inventory by AD Name / name when possible).
-  const p = await get(`SELECT * FROM personnel WHERE (? <> '' AND LOWER(substr(email, 1, instr(email, '@') - 1)) = LOWER(?))
-      OR (? <> '' AND LOWER(display_name) = LOWER(?)) ORDER BY id LIMIT 1`, [a.ad_name || '', a.ad_name || '', a.user_name || '', a.user_name || '']);
-  const person = p ? { id: p.id, name: p.display_name, email: p.email, department: p.department }
-    : { id: null, name: a.user_name || a.ad_name, email: '', department: a.department };
+  const person = await holderPerson(a);
   return record(req, res, a, { kind: 'return', person, holder: { user_name: '', ad_name: '' }, status,
     note: String(b.note || '').trim().slice(0, 500), sig });
 }));
 
 module.exports = router;
+module.exports.recordCustody = recordCustody;
+module.exports.holderPerson = holderPerson;
+module.exports.readSignature = readSignature;
