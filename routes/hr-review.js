@@ -21,9 +21,9 @@
      POST /api/hr-review/public/open    { token }                                → { country, expires_at, people[] }
      POST /api/hr-review/public/submit  { token, reporter, items: [{ person_id, leaving_date, note }] }
      POST /api/hr-review/public/assets  { token }                                → { assets[] } held by people of the country
-     POST /api/hr-review/public/return  { token, asset_id, reporter, status, note, signature, hr_signature }
-       "↩ Return — e-signed" done by HR (far sites: Thailand, Malaysia …): the person returning it AND the HR member
-       sign; same rules and PDF record as a return in Asset Inventory (routes/custody.js), IT is notified. */
+     POST /api/hr-review/public/return  { token, asset_id, reporter, status, note, hr_signature }
+       "↩ Return — e-signed" done by HR (far sites: Thailand, Malaysia …): the HR member signs (the leaver has
+       usually gone already); same rules and PDF record as a return in Asset Inventory (routes/custody.js), IT is notified. */
 const express = require('express');
 const crypto = require('crypto');
 const { get, all, run, audit, notify } = require('../db/database');
@@ -206,10 +206,8 @@ pub.post('/return', wrap(async (req, res) => {
   const b = req.body || {};
   const reporter = str(b.reporter, 80);
   if (reporter.length < 2) return res.status(400).json({ error: 'Please type your name (HR).' });
-  const sig = readSignature(b.signature);
-  if (!sig) return res.status(400).json({ error: 'The person returning it must sign in the first box.' });
   const hrSig = readSignature(b.hr_signature);
-  if (!hrSig) return res.status(400).json({ error: 'HR must sign in the second box.' });
+  if (!hrSig) return res.status(400).json({ error: 'Please sign in the box (HR).' });
   const a = await get('SELECT * FROM assets WHERE id = ? AND deleted_at IS NULL', [Number(b.asset_id)]);
   if (!a || a.country !== l.country) return res.status(404).json({ error: 'This asset is not on the list for this country.' });
   if (!String(a.user_name || '').trim() && !String(a.ad_name || '').trim()) return res.status(400).json({ error: 'This asset has already been returned.' });
@@ -219,7 +217,7 @@ pub.post('/return', wrap(async (req, res) => {
   let r;
   try {
     r = await recordCustody(actor, a, { kind: 'return', person, holder: { user_name: '', ad_name: '' }, status,
-      note: str(b.note, 500), sig, receiver: { name: reporter, signature: hrSig } });
+      note: str(b.note, 500), sig: null, receiver: { name: reporter, signature: hrSig } });
   } catch (e) {
     if (e.code === 'holder_locked') return res.status(403).json({ error: 'IT must unlock this asset first (an earlier change waits for the SAP update). Please contact IT.' });
     throw e;

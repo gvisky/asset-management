@@ -1,7 +1,7 @@
 /* Staff list for HR (/hr-review.html#t=<secret>) — no login. HR ticks who no longer works here, types their name and
    sends; IT then checks each line in User Inventory and sets the person to "No Hayat Member".
    Tab "↩ Return assets": HR takes equipment back (far sites — Thailand, Malaysia …). The person returning it and the
-   HR member both sign; the asset goes back to Stock / Broken with a signed PDF record, like a return in Asset Inventory. */
+   HR member signs (the person has usually left already); the asset goes back to Stock / Broken with a signed PDF record, like a return in Asset Inventory. */
 (function () {
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -54,7 +54,7 @@
       </div>
       <div id="hr-p-ret" hidden>
       <h2 style="margin:0 0 6px">${esc(D.country)}: take equipment back</h2>
-      <p class="text-muted" style="margin:0 0 12px">Press <b>↩ Return</b> on the laptop / device you collect. The person returning it signs, then you sign as HR.
+      <p class="text-muted" style="margin:0 0 12px">Press <b>↩ Return</b> on the laptop / device you collect. You sign as HR (the person may already have left).
         The asset goes back to IT stock with a signed record, and IT is told at once.</p>
       <div class="hr-top"><input id="hr-aq" type="search" placeholder="Search person, asset code, serial, model…">
         <label class="hr-only"><input type="checkbox" id="hr-only" checked> Leavers only</label></div>
@@ -121,13 +121,12 @@
             <label><input type="radio" name="hr-st" value="Broken"> <b>Broken</b></label></div>
           <label class="hr-fl">Note (accessories, damage…)<input type="text" id="hr-rnote" maxlength="500" placeholder="e.g. with charger, scratch on lid"></label>
           <div class="hr-sigs">
-            <div><div class="hr-sl">1. Signature of <b>${esc(a.holder)}</b> (returning it) *</div><canvas class="sig-pad" id="hr-sig1"></canvas><button type="button" class="btn btn-ghost btn-sm" data-clear="1">Clear</button></div>
-            <div><div class="hr-sl">2. Signature of <b>HR</b> (receiving it) *</div><canvas class="sig-pad" id="hr-sig2"></canvas><button type="button" class="btn btn-ghost btn-sm" data-clear="2">Clear</button></div>
+            <div><div class="hr-sl">Signature of <b>HR</b> (receiving it) *</div><canvas class="sig-pad" id="hr-sig"></canvas><button type="button" class="btn btn-ghost btn-sm" data-clear="1">Clear</button></div>
           </div>
-          <p class="text-muted" style="font-size:12.5px;margin:6px 0">${esc(a.holder)} confirms the equipment is returned with its accessories and in the condition described. Recorded with your name, the time and your network address.</p>
+          <p class="text-muted" style="font-size:12.5px;margin:6px 0">You confirm you received this equipment back from ${esc(a.holder)} with its accessories and in the condition described. Recorded with your name, the time and your network address.</p>
           <button type="button" class="btn btn-primary" data-save="${a.id}">Sign &amp; save</button></div>` : ''}
       </div>`).join('') : `<p class="text-muted" style="padding:12px 0">${only ? 'No equipment held by leavers. Untick “Leavers only” to see everyone’s.' : 'Nothing matches.'}</p>`;
-    pads = openId ? [pad($('hr-sig1')), pad($('hr-sig2'))] : null;
+    pads = openId ? [pad($('hr-sig'))] : null;
   }
   async function onAssetClick(e) {
     const b = e.target.closest('button'); if (!b) return;
@@ -136,13 +135,12 @@
     if (b.dataset.save) {
       const reporter = $('hr-reporter').value.trim();
       if (reporter.length < 2) { needName(); return; }
-      if (pads[0].empty()) { alert('The person returning it must sign in box 1.'); return; }
-      if (pads[1].empty()) { alert('HR must sign in box 2.'); return; }
+      if (pads[0].empty()) { alert('Please sign in the box (HR).'); return; }
       const a = A.find(x => x.id === Number(b.dataset.save));
       const status = (document.querySelector('input[name="hr-st"]:checked') || {}).value || 'Stock';
       b.disabled = true;
       try {
-        const r = await post('return', { asset_id: a.id, reporter, status, note: $('hr-rnote').value, signature: pads[0].png(), hr_signature: pads[1].png() });
+        const r = await post('return', { asset_id: a.id, reporter, status, note: $('hr-rnote').value, hr_signature: pads[0].png() });
         a.done = r.docId; openId = null; renderAssets();
         alert(`✅ Saved. ${a.code} returned by ${a.holder} — ${status === 'Broken' ? 'Broken' : 'back to Stock'}. IT has been told (record #${r.docId}).`);
       } catch (err) { alert(err.message); b.disabled = false; }
