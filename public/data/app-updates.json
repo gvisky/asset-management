@@ -1,6 +1,15 @@
 [
   {
     "date": "2026-12-16",
+    "title": "Users: Jira ticket link for 'Deleted Jira ticket'",
+    "items": [
+      "When a user's status is 'Deleted Jira ticket', a box appears under the status to paste the Jira ticket link (IT admins).",
+      "The saved link shows below as the ticket key (e.g. ITSD-4521 · open in Edge) and opens in Microsoft Edge — works on Windows PCs.",
+      "Only full https:// links are accepted; every change is recorded in the Audit log, and the Excel export has a 'Jira ticket' column."
+    ]
+  },
+  {
+    "date": "2026-12-16",
     "title": "Users: new status 'Deleted Jira ticket'",
     "items": [
       "Users → Status has a new step between Confirmed Delete and deleted: 'Deleted Jira ticket' — the deletion ticket is raised in Jira, the account is not removed yet.",

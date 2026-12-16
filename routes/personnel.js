@@ -423,6 +423,12 @@ router.put('/:id', wrap(async (req, res) => {
     sets.push('status = ?'); params.push(st);
     sets.push("status_changed_at = datetime('now')");
   }
+  if ('jira_link' in req.body) {
+    // The Jira ticket of a "Deleted Jira ticket" person: a web link only (never javascript: or other schemes).
+    const link = String(req.body.jira_link || '').trim().slice(0, 500);
+    if (link && !/^https?:\/\/[^\s"'<>]+$/i.test(link)) return res.status(400).json({ error: 'Paste the full ticket link (https://…)' });
+    sets.push('jira_link = ?'); params.push(link);
+  }
   if ('department' in req.body)  { sets.push('department = ?');  params.push(req.body.department || ''); }
   if ('cost_center' in req.body) { sets.push('cost_center = ?'); params.push(req.body.cost_center || ''); }
 

@@ -298,6 +298,7 @@ function renderTable(rows) {
           ${canEditUsers
             ? `<select class="form-control" style="width:168px;padding:5px 28px 5px 8px" onchange="savePerson(${p.id}, 'status', this.value)">${optionList(STATUSES, p.status, STATUS_LABELS)}</select>`
             : statusPill(p.status)}
+          ${jiraCell(p)}
         </td>
         <td class="text-muted text-sm wrap-cell">${esc(p.company_name) || '—'}</td>
         <td class="text-muted text-sm wrap-cell">${esc(p.position) || '—'}</td>
@@ -331,6 +332,23 @@ async function viewAssets(adName, displayName) {
   } catch (e) {
     body.innerHTML = '<div class="text-muted text-sm">Could not load assets.</div>';
   }
+}
+
+// Status "Deleted Jira ticket": a box to paste the ticket link (IT admins), and the link itself. The organisation allows
+// Jira in Microsoft Edge only, so the link uses Windows' microsoft-edge: address — it opens Edge even from Chrome.
+function jiraKey(url) {
+  const m = String(url).match(/\/browse\/([A-Z][A-Z0-9]+-\d+)/i) || String(url).match(/[?&](?:selectedIssue|issueKey)=([A-Z][A-Z0-9]+-\d+)/i) || String(url).match(/\b([A-Z][A-Z0-9]+-\d+)\b/);
+  return m ? m[1].toUpperCase() : 'Jira ticket';
+}
+function jiraCell(p) {
+  const link = p.jira_link || '';
+  if (p.status !== 'jira ticket' && !link) return '';
+  const safe = /^https?:\/\//i.test(link);
+  const open = safe ? `<a class="jira-link" href="microsoft-edge:${esc(link)}" title="Opens in Microsoft Edge (other browsers are blocked) — ${esc(link)}">🔗 ${esc(jiraKey(link))} · open in Edge</a>` : '';
+  const box = canEditUsers && p.status === 'jira ticket'
+    ? `<input class="form-control jira-in" type="url" value="${esc(link)}" placeholder="Paste the Jira ticket link" title="Paste the link of the deletion ticket from Jira (https://…)"
+         onchange="savePerson(${p.id}, 'jira_link', this.value.trim())">` : '';
+  return `<div class="jira-cell">${box}${open}</div>`;
 }
 
 async function savePerson(id, field, value) {
