@@ -863,27 +863,30 @@ router.post('/:id/merge', wrap(async (req, res) => {
   const hasCode = (x) => !!codeOf(x);
   const keep = hasCode(A) !== hasCode(B) ? (hasCode(A) ? A : B) : (A.id < B.id ? A : B);
   const drop = keep === A ? B : A;
-  // Same locks as a manual edit (routes/assets.js PUT): locked Serial / Brand / Asset code, locked model,
-  // locked holder. Locked fields are left as they are; a Serial that must change on a locked record stops the merge.
+  // Locks: the Intune Serial / user are taken even on a locked record (logged below); Brand/Model and other fields
+  // from the other record still respect the locks.
   let lockedModels = [];
   try { lockedModels = JSON.parse(await getMeta('locked_models') || '[]'); } catch { lockedModels = []; }
   const modelLocked = !!keep.brand_model && lockedModels.some(m => lcKey(m) === lcKey(keep.brand_model));
   const PROTECTED = ['serial_no', 'brand_model', 'asset_code'];
   const sets = {};
   if (d.name && keep.computer_no !== d.name) sets.computer_no = d.name;
+  // Intune's Serial and user win even over a lock (IT admin; the bypass is logged and the record locked again).
+  const bypassed = [];
   if (d.serial_no && keep.serial_no !== d.serial_no) {
-    if (keep.fields_locked) return res.status(403).json({ error: `Serial is locked on asset #${keep.id} — an IT admin must unlock it first (History Usage), then merge.` });
-    if (modelLocked) return res.status(403).json({ error: `Model "${keep.brand_model}" is locked — unlock it in Dashboard → Top Models first, then merge.` });
+    if (keep.fields_locked) bypassed.push('Serial lock');
+    if (modelLocked) bypassed.push(`model lock "${keep.brand_model}"`);
     sets.serial_no = d.serial_no;
   }
   // The system wins for who uses the machine: the device's user from the AD list
-  // (User Name = AD display name, AD Name = the account before @) — unless the holder is locked.
-  if (!keep.user_locked) {
+  // (User Name = AD display name, AD Name = the account before @).
+  {
     const person = d.person_id ? await get('SELECT display_name FROM personnel WHERE id = ?', [d.person_id]) : null;
     const sysAd = String(d.user_upn || '').split('@')[0];
     const sysUser = (person && person.display_name) || d.user_name || '';
     if (sysAd && lcKey(keep.ad_name) !== lcKey(sysAd)) sets.ad_name = sysAd;
     if (sysUser && String(keep.user_name || '') !== sysUser) sets.user_name = sysUser;
+    if (keep.user_locked && (sets.ad_name !== undefined || sets.user_name !== undefined) && String(keep.ad_name || keep.user_name || '').trim()) bypassed.push('User Name / AD Name lock');
   }
   // …and for what describes the machine today, the newer record (created from Intune) wins when it has a value.
   if (drop.id > keep.id) {
@@ -914,7 +917,8 @@ router.post('/:id/merge', wrap(async (req, res) => {
   const dropHist = drop.history_usage ? `\n— history of merged asset #${drop.id} —\n${drop.history_usage}` : '';
   const lockLine = (holderChanged ? `\n${ts} UTC: 🔒 locked — User Name & AD Name changed by ${req.user.username} (IT admin to unlock)` : '')
     + (protectedChanged ? `\n${ts} UTC: 🔒 locked ${PROTECTED.filter(k => sets[k] !== undefined).map(k => ({ serial_no: 'Serial', brand_model: 'Brand/Model', asset_code: 'Asset Code' })[k]).join(', ')} after merge by ${req.user.username}` : '');
-  const hist = (keep.history_usage ? keep.history_usage + '\n' : '') + line + lockLine + dropHist;
+  const bypassLine = bypassed.length ? `${ts} UTC: 🔓 ${bypassed.join(' & ')} bypassed — Intune value used from Devices (merge) by ${req.user.username}\n` : '';
+  const hist = (keep.history_usage ? keep.history_usage + '\n' : '') + bypassLine + line + lockLine + dropHist;
   const cols = Object.keys(sets);
   await batch([
     { sql: `UPDATE assets SET ${cols.map(k => `${k} = ?`).concat(['history_usage = ?', 'sap_confirmed = 0',
@@ -932,12 +936,12 @@ router.post('/:id/merge', wrap(async (req, res) => {
   await run('UPDATE devices SET asset_values = ? WHERE id = ?', [JSON.stringify(fresh), d.id]);
   // Merged: the duplicate and the PC No / serial differences of this device are settled.
   await saveIssues(d.id, list.filter(i => !(i.code === 'duplicate' && Number(i.other) === otherId) && !['pc_no', 'serial'].includes(i.code)));
-  await audit(req.user, 'UPDATE', keep.id, `Merged asset #${drop.id} into #${keep.id} (same machine as Intune device ${d.name}); #${drop.id} moved to the Recycle Bin`);
+  await audit(req.user, 'UPDATE', keep.id, `Merged asset #${drop.id} into #${keep.id} (same machine as Intune device ${d.name}); #${drop.id} moved to the Recycle Bin${bypassed.length ? ` (🔓 ${bypassed.join(' & ')} bypassed)` : ''}`);
   res.json({ ok: true, keep: keep.id, drop: drop.id, set: sets });
 }));
 
 // POST /api/devices/:id/use-intune — { code: 'pc_no' | 'serial' | 'user' } copy that one Intune value
-// to the linked asset, with the same locks / history / SAP flag as a manual edit.
+// to the linked asset, with the same history / SAP flag / re-lock as a manual edit. Locks do not stop it (IT admin, logged).
 router.post('/:id/use-intune', wrap(async (req, res) => {
   if (!isITAdmin(req.user)) return res.status(403).json({ error: 'Only an IT admin can update assets from Intune' });
   const d = await get('SELECT * FROM devices WHERE id = ?', [req.params.id]);
@@ -951,15 +955,18 @@ router.post('/:id/use-intune', wrap(async (req, res) => {
   if (outOfScope(req, d.country, a.country)) return notYours(res);
   const sets = {};
   if (code === 'pc_no') sets.computer_no = d.name;
+  // Intune is the source of truth for the machine: an IT admin may take its value even when the record or its model is
+  // locked. The bypass is written to History Usage and the audit log, and the record is locked again afterwards.
+  const bypassed = [];
   if (code === 'serial') {
-    if (a.fields_locked) return res.status(403).json({ error: 'Serial is locked on this asset — an IT admin must unlock it first (Asset Inventory → History Usage).' });
     let locked = [];
     try { locked = JSON.parse(await getMeta('locked_models') || '[]'); } catch { locked = []; }
-    if (a.brand_model && locked.some(m => lcKey(m) === lcKey(a.brand_model))) return res.status(403).json({ error: `Model "${a.brand_model}" is locked — unlock it in Dashboard → Top Models first.` });
+    if (a.fields_locked) bypassed.push('Serial lock');
+    if (a.brand_model && locked.some(m => lcKey(m) === lcKey(a.brand_model))) bypassed.push(`model lock "${a.brand_model}"`);
     sets.serial_no = d.serial_no;
   }
   if (code === 'user') {
-    if (a.user_locked && (a.ad_name || a.user_name)) return res.status(403).json({ error: 'User Name / AD Name are locked on this asset — an IT admin must unlock it first (History Usage).' });
+    if (a.user_locked && (a.ad_name || a.user_name)) bypassed.push('User Name / AD Name lock');
     const p = d.person_id ? await get('SELECT display_name FROM personnel WHERE id = ?', [d.person_id]) : null;
     sets.ad_name = String(d.user_upn || '').split('@')[0];
     sets.user_name = (p && p.display_name) || d.user_name || '';
@@ -974,6 +981,7 @@ router.post('/:id/use-intune', wrap(async (req, res) => {
   const changes = Object.entries(sets).filter(([k, v]) => String(a[k] || '') !== String(v || ''));
   let hist = a.history_usage || '';
   const add = (line) => { hist = hist ? `${hist}\n${line}` : line; };
+  if (changes.length && bypassed.length) add(`${ts16()} UTC: 🔓 ${bypassed.join(' & ')} bypassed — Intune value used from Devices by ${req.user.username}`);
   if (changes.length) add(`${ts16()} UTC: edited ${changes.map(([k, v]) => `${LABEL[k]}: "${a[k] || '∅'}"→"${v || '∅'}"`).join('; ')} from Intune (${d.name}) by ${req.user.username}`);
   const holderChange = code === 'user' && (a.ad_name || a.user_name) && changes.length;
   const protectedChange = code === 'serial' && changes.length > 0;     // any Serial change locks, like a manual edit
@@ -983,7 +991,7 @@ router.post('/:id/use-intune', wrap(async (req, res) => {
     await run(`UPDATE assets SET ${changes.map(([k]) => `${k} = ?`).join(', ')}, history_usage = ?, sap_confirmed = 0,
                  user_locked = CASE WHEN ? THEN 1 ELSE user_locked END, fields_locked = CASE WHEN ? THEN 1 ELSE fields_locked END
                WHERE id = ?`, [...changes.map(([, v]) => v), hist, holderChange ? 1 : 0, protectedChange ? 1 : 0, a.id]);
-    await audit(req.user, 'UPDATE', a.id, `Device check: ${changes.map(([k, v]) => `${LABEL[k]} → "${v}"`).join(', ')} from Intune device ${d.name}`);
+    await audit(req.user, 'UPDATE', a.id, `Device check: ${changes.map(([k, v]) => `${LABEL[k]} → "${v}"`).join(', ')} from Intune device ${d.name}${bypassed.length ? ` (🔓 ${bypassed.join(' & ')} bypassed)` : ''}`);
   }
   // Refresh this device's remembered asset values and drop the fixed difference.
   const fresh = await get('SELECT computer_no, serial_no, brand_model, ad_name, user_name FROM assets WHERE id = ?', [a.id]);

@@ -1,6 +1,15 @@
 [
   {
     "date": "2026-12-16",
+    "title": "Devices: 'Use Intune value' works on locked assets",
+    "items": [
+      "On End-user IT → Devices (Intune & Entra), an IT admin's 'Use Intune value' (Serial, User, Computer No) and Merge now go through even when the asset or its model is locked — Intune is the source of truth for the machine.",
+      "Each bypass is written to History Usage ('🔓 … lock bypassed — Intune value used from Devices') and the Audit log, and the record is locked again afterwards.",
+      "Edits in Asset Inventory keep the locks as before."
+    ]
+  },
+  {
+    "date": "2026-12-16",
     "title": "HR link: only HR signs a return; clearer tabs",
     "items": [
       "↩ Return assets — e-signed on the HR link now needs only the HR signature: the person has usually left already. The PDF says HR received it back for them.",
