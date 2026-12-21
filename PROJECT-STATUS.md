@@ -91,6 +91,8 @@ The project is **one repo + one live site + one database**. Every push to `main`
 - Work in **one place at a time**. If a local copy is still used, `git pull origin main` before touching it.
 - After a deploy, verify on https://asset.hayat.io.vn (the `test` account is available for this).
 - With every user-visible change, add an entry to `public/data/app-updates.json` (date, title, short points) — it feeds the Dashboard's **🚀 New app function update** box.
+- **Tests:** run `npm test` before every pull request (smoke tests in `test/`, on a throw-away database: sign-in, every page and list, asset locks, recycle bin, viewer / country scope, link checks, report downloads). GitHub runs them plus `npm audit` on every pull request (`.github/workflows/ci.yml`); a red check means do not merge. When you add an important rule (a lock, a permission, an input check), add a test for it in `test/smoke.test.js`.
+- **Libraries:** `npm audit --omit=dev` must stay at 0 high / critical. SheetJS (`xlsx`) comes from `vendor/` (see `vendor/README.md`), not from npm.
 
 ## Open items
 - **2027 proposal** — `docs/PROPOSAL-2027.md` + mockup `docs/proposal/mockup.html`.

@@ -10,7 +10,8 @@
     "start": "node server.js",
     "import": "node db/import.js",
     "backup": "node db/backup.js",
-    "restore": "node db/restore.js"
+    "restore": "node db/restore.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
     "@libsql/client": "^0.17.3",

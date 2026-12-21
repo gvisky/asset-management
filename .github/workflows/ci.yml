@@ -1,0 +1,28 @@
+# Runs on every pull request and every push to main: installs the app like the server's Docker build,
+# checks the libraries for known security issues, and runs the smoke tests (test/) on a throw-away database.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24        # same as the Dockerfile (node:24-alpine)
+          cache: npm
+      - name: Install (production libraries, as on the server)
+        run: npm ci --omit=dev
+      - name: Security check of the libraries (fails on high or critical)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Smoke tests
+        run: npm test

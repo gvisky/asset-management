@@ -1,6 +1,15 @@
 [
   {
     "date": "2026-12-21",
+    "title": "Automatic checks before every update",
+    "items": [
+      "Every change to the app is now checked automatically before it is merged: sign-in rules, every page and list, asset locks, recycle bin, viewer and country rights, link checks, and Excel / PDF / HTML reports.",
+      "The checks also run the library security scan; an update with a high or critical security issue is stopped.",
+      "Fixed: a deleted asset could still be opened by its number — it is now only in the Recycle bin."
+    ]
+  },
+  {
+    "date": "2026-12-21",
     "title": "Security update of the app's libraries",
     "items": [
       "The libraries the app is built on were updated: Express (web server), the Excel reader / writer and their parts. Known security issues found by the security check went from 13 (1 critical, 5 high) to 0.",
