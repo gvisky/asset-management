@@ -1,6 +1,16 @@
 [
   {
     "date": "2026-12-21",
+    "title": "New chart style everywhere",
+    "items": [
+      "Every chart has a new look: rounded bars with a soft gradient on a light track, a clean dashed grid, and a hover highlight (the other bars fade a little).",
+      "Charts come alive when a page opens: bars grow in one row after another, columns rise from the baseline, and trend lines draw from left to right.",
+      "Covers Overview (KPI summary, Status mix), KPI Report, Budget, Needs attention, Devices, Maintenance, Users, Monitoring and OT. Colours and numbers are unchanged.",
+      "No movement if your computer is set to reduce motion, and none when printing."
+    ]
+  },
+  {
+    "date": "2026-12-21",
     "title": "New name, logo and two menu styles",
     "items": [
       "The app is now Hayat IT Hub — Assets · People · Network, with a new logo and browser-tab icon.",

@@ -201,6 +201,7 @@
           S('text', { class: 'vl', x: x0 + bw / 2, y: Math.min(y(v), y(target)) - 5, 'text-anchor': 'middle' }, v.toFixed(1) + '%'));
       });
     });
+    if (window.chartShine) window.chartShine(svg, 'v');
   }
 
   function statusChart(s) {
@@ -224,6 +225,8 @@
       });
       svg.append(S('text', { class: 'vl', x: lw + span + 6, y: y0 + bh / 2 - 4, dy: '0.35em' }, fInt(d.total)));
     });
+    svg.classList.add('cfx-h');
+    if (window.chartShine) window.chartShine(svg, 'v');
   }
 
   function matrix(s) {
@@ -258,6 +261,8 @@
       t.bind(rect, [r.label, tipLine(r)]);
       svg.append(rect, S('text', { class: 'vl', x: lw + w + 4, y: y0 + bh / 2 - 2, dy: '0.35em' }, fInt(r.n)));
     });
+    svg.classList.add('cfx-h');
+    if (window.chartShine) window.chartShine(svg, 'v');
   }
 
   function reasons(s, target) {
