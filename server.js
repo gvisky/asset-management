@@ -6,6 +6,22 @@ const { getUserFromRequest } = require('./middleware/auth');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.disable('x-powered-by');   // do not advertise the framework
+
+// Browser security headers on every answer:
+// - only this site may show its pages in a frame (stops "clickjacking" from another site);
+// - files are used as the type they are sent as (no guessing a picture is a script);
+// - no plugins (<object>), no changing the page's base address; links to other sites do not carry our full address;
+// - HTTPS only for a year once seen over HTTPS (behind the Cloudflare tunnel).
+app.use((req, res, next) => {
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; object-src 'none'; base-uri 'self'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  next();
+});
+
 // Middleware
 // Request bodies: 1 MB normally; up to 75 MB (raw CSV / base64 .xlsx uploads, budget report ~50 MB)
 // only for a logged-in user — so nobody can tie up the server with huge bodies before logging in.

@@ -38,7 +38,7 @@ function loadGlobalSearch() {
 }
 
 function isAdmin()       { return window.CURRENT_USER && window.CURRENT_USER.role === 'admin'; }
-function isGlobalAdmin() { return isAdmin() && !window.CURRENT_USER.country; }   // admin with no country
+function isGlobalAdmin() { return isAdmin() && window.CURRENT_USER.team === 'IT' && !window.CURRENT_USER.country; }   // global IT admin (logins, audit log)
 
 // Countries the user manages ([] = global, sees every country). Stored as "Vietnam,Thailand".
 function myCountries() {

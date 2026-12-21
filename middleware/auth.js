@@ -86,15 +86,16 @@ function requireRole(...roles) {
   };
 }
 
-// Require a GLOBAL admin (role 'admin' with no country restriction).
-// Regional admins (admin + a country) are NOT allowed past this.
+// Require a GLOBAL IT admin (team IT + role 'admin' + no country restriction): logins (Users & access), the audit log,
+// two-step login policy, permanent delete. Regional admins and admins of other teams (HR, OT, NET) are NOT allowed.
+const isGlobalITAdmin = (user) => !!user && user.team === 'IT' && user.role === 'admin' && !String(user.country || '').trim();
 function requireGlobalAdmin(req, res, next) {
   return (async () => {
     try {
       const user = await getUserFromRequest(req);
       if (!user) return notAuth(req, res);
-      if (user.role !== 'admin' || user.country) {
-        return res.status(403).json({ error: 'Global administrator only' });
+      if (!isGlobalITAdmin(user)) {
+        return res.status(403).json({ error: 'Global IT administrator only' });
       }
       req.user = user;
       next();
@@ -123,4 +124,4 @@ function requireITAdmin(req, res, next) {
   })();
 }
 
-module.exports = { notAuth, getUserFromRequest, requireAuth, requireRole, requireGlobalAdmin, requireITAdmin, isITAdmin, parseCookies };
+module.exports = { notAuth, getUserFromRequest, requireAuth, requireRole, requireGlobalAdmin, requireITAdmin, isITAdmin, isGlobalITAdmin, parseCookies };

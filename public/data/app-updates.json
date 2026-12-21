@@ -1,6 +1,18 @@
 [
   {
     "date": "2026-12-21",
+    "title": "Safer sign-in and logins",
+    "items": [
+      "Logins are no longer re-created when the app restarts: a deleted login stays deleted. A new installation starts with the owner login only.",
+      "Users & access shows '⚠ Default password' on logins that still use an old default password, and IT gets an Inbox warning until each one is changed.",
+      "Two-step login: a login without an authenticator can only add one after an IT admin presses 'Allow 2-step set-up' (or 'Reset 2-step'); it is then open for 72 hours. A password alone is no longer enough to register a phone.",
+      "Too many wrong passwords or codes lock the login for 15 minutes. Changing or resetting a password signs out the login's other sessions.",
+      "Only global IT admins can manage logins, the audit log and permanent delete. User names no longer depend on capital letters.",
+      "Extra browser protection: other websites cannot show the app inside their pages."
+    ]
+  },
+  {
+    "date": "2026-12-21",
     "title": "Automatic checks before every update",
     "items": [
       "Every change to the app is now checked automatically before it is merged: sign-in rules, every page and list, asset locks, recycle bin, viewer and country rights, link checks, and Excel / PDF / HTML reports.",

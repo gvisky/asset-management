@@ -11,7 +11,7 @@ async function startApp() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hayat-test-'));
   const dbPath = path.join(dir, 'test.db');
   const port = 30000 + Math.floor(Math.random() * 20000);
-  const env = { ...process.env, PORT: String(port), DB_PATH: dbPath, NODE_ENV: 'test', IMPORTS_ENABLED: '1' };
+  const env = { ...process.env, PORT: String(port), DB_PATH: dbPath, NODE_ENV: 'test', IMPORTS_ENABLED: '1', ADMIN_PASS: 'viet123' };
   delete env.TURSO_DATABASE_URL; delete env.TURSO_AUTH_TOKEN;   // always the local throw-away file
   const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
@@ -31,6 +31,8 @@ async function startApp() {
   db.close();
   return {
     base, log: () => log,
+    // Change the throw-away database directly (test set-up only), e.g. sql("UPDATE users SET … WHERE id = ?", 3).
+    sql(q, ...args) { const d = new DatabaseSync(dbPath); try { return d.prepare(q).run(...args); } finally { d.close(); } },
     async stop() { proc.kill(); await new Promise(r => proc.once('exit', r)); fs.rmSync(dir, { recursive: true, force: true }); },
   };
 }

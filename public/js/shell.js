@@ -125,7 +125,7 @@
     const admin = u.role === 'admin';
     return {
       asset: Number(u.asset_access) !== 0, viewer: u.role === 'viewer', it: team === 'IT', hr: team === 'HR', ot: team === 'OT', net: team === 'NET',
-      otAdmin: !!u.ot_admin, admin, editor: u.role === 'editor', itAdmin: team === 'IT' && admin, globalAdmin: admin && !String(u.country || '').trim(),
+      otAdmin: !!u.ot_admin, admin, editor: u.role === 'editor', itAdmin: team === 'IT' && admin, globalAdmin: admin && team === 'IT' && !String(u.country || '').trim(),
     };
   }
 
