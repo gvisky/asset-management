@@ -53,12 +53,15 @@ async function loadUsers() {
         <td>${u.team ? `<span class="badge badge-office">${htmlEsc(u.team)}</span>` : '<span class="text-muted text-sm">—</span>'}</td>
         <td>${u.country ? String(u.country).split(',').map(c => `<span class="badge badge-factory" style="margin:1px">${htmlEsc(c)}</span>`).join('') : '<span class="text-muted text-sm">Global</span>'}</td>
         <td class="text-sm">${Number(u.asset_access) === 0 ? '<span class="text-muted">User Inv. only</span>' : 'Yes'}</td>
-        <td class="text-sm">${Number(u.mfa_enabled) ? '<span class="badge badge-active" title="Signs in with password + authenticator code">🔐 On</span>' : '<span class="text-muted">Off</span>'}</td>
+        <td class="text-sm">${Number(u.mfa_enabled) ? '<span class="badge badge-active" title="Signs in with password + authenticator code">🔐 On</span>'
+          : u.mfa_setup_open ? '<span class="badge badge-stock" title="This login may add its authenticator at the next sign-in (open for 72 hours)">Set-up open</span>' : '<span class="text-muted">Off</span>'}
+          ${Number(u.weak_password) ? '<br><span class="badge badge-broken" title="This login still uses a default password (name + 123 or similar). Change it with Edit → new password.">⚠ Default password</span>' : ''}</td>
         <td class="text-muted text-sm">${(u.created_at || '').split(' ')[0]}</td>
         <td>
           <div style="display:flex;gap:6px">
             ${u.owner && !(me && me.id === u.id) ? '<span class="text-muted text-sm" title="Only the app owner can change this login">🔒 Protected</span>' : `<button class="btn btn-ghost btn-sm" onclick="editUser(window._usersById.get(${u.id}))">Edit</button>`}
-            ${Number(u.mfa_enabled) && !(u.owner && !(me && me.id === u.id)) ? `<button class="btn btn-ghost btn-sm" title="Lost phone: turn off this user's two-step login so they can sign in with the password and set it up again" onclick="resetMfa(${u.id}, ${jsArg(u.username)})">Reset 2-step</button>` : ''}
+            ${Number(u.mfa_enabled) && !(u.owner && !(me && me.id === u.id)) ? `<button class="btn btn-ghost btn-sm" title="Lost phone: turn off this user's two-step login so they can sign in with the password and set it up again (within 72 hours)" onclick="resetMfa(${u.id}, ${jsArg(u.username)})">Reset 2-step</button>` : ''}
+            ${!Number(u.mfa_enabled) && !u.owner && !u.mfa_setup_open ? `<button class="btn btn-ghost btn-sm" title="Let this login add its authenticator at the next sign-in (open for 72 hours). Needed when two-step login is required." onclick="resetMfa(${u.id}, ${jsArg(u.username)}, true)">Allow 2-step set-up</button>` : ''}
             ${u.owner ? '' : `<button class="btn btn-danger btn-sm" onclick="deleteUser(${u.id}, ${jsArg(u.username)})">Delete</button>`}
           </div>
         </td>
@@ -281,10 +284,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// Lost phone: turn off the user's two-step login (they set it up again after signing in).
-async function resetMfa(id, username) {
-  if (!confirm(`Turn off two-step login for ${username}?\n\nThey can then sign in with the password only, and should set up the authenticator again (avatar menu → Two-step login).`)) return;
-  try { await apiPost(`/api/users/${id}/mfa-reset`, {}); showToast(`Two-step login of ${username} reset`); loadUsers(); }
+// Lost phone: turn off the user's two-step login and open a 72-hour window to set it up again.
+// allowOnly: the login has none yet — just open the window ("Allow 2-step set-up").
+async function resetMfa(id, username, allowOnly) {
+  const q = allowOnly
+    ? `Allow ${username} to set up two-step login?\n\nFor the next 72 hours they can sign in with the password and add the authenticator app. After that, ask again.`
+    : `Turn off two-step login for ${username}?\n\nFor the next 72 hours they can sign in with the password and set up the authenticator again. Their open sessions are signed out.`;
+  if (!confirm(q)) return;
+  try { await apiPost(`/api/users/${id}/mfa-reset`, {}); showToast(allowOnly ? `${username} can set up two-step login (72 hours)` : `Two-step login of ${username} reset`); loadUsers(); }
   catch (e) { showToast('Could not reset', 'error'); }
 }
 

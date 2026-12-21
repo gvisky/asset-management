@@ -157,3 +157,78 @@ test('reports download as Excel, PDF and HTML', async () => {
     assert.equal(html.status, 200); assert.match(html.text, /<html/i);
   }
 });
+
+// ── Accounts and sign-in (security review, Dec 2026) ─────────────────────────
+test('a new database has only the owner login (no default accounts)', async () => {
+  const r = await admin.get('/api/users');
+  assert.equal(r.status, 200);
+  const names = r.json.map(u => u.username);
+  for (const old of ['hatran', 'yen', 'somrutai', 'izzati', 'hiep', 'quocviet']) assert.ok(!names.includes(old), `${old} must not be created`);
+});
+
+test('usernames are unique whatever the letter case (no second "VIET" owner)', async () => {
+  const r = await admin.post('/api/users', { username: 'VIET', password: 'whatever123', role: 'admin' });
+  assert.equal(r.status, 409);
+  const anon = client(app.base);
+  assert.equal((await anon.login('VIET', 'viet123')).status, 200, 'sign-in does not depend on letter case');
+});
+
+test('only global IT admins manage logins (not an HR global admin)', async () => {
+  assert.equal((await admin.post('/api/users', { username: 'hr_global_admin', password: 'hrpass123', role: 'admin', team: 'HR' })).status, 201);
+  const hr = client(app.base);
+  assert.equal((await hr.login('hr_global_admin', 'hrpass123')).status, 200);
+  assert.equal((await hr.get('/api/users')).status, 403);
+  assert.equal((await hr.post('/api/users', { username: 'x_by_hr', password: 'x123456', role: 'admin', team: 'IT' })).status, 403);
+  assert.equal((await hr.get('/api/activity/log')).status, 403);
+});
+
+test('wrong passwords: the login is locked for 15 minutes after 8 tries', async () => {
+  assert.equal((await admin.post('/api/users', { username: 'lock_me', password: 'right-pass-1', role: 'viewer' })).status, 201);
+  const c = client(app.base);
+  for (let i = 0; i < 8; i++) assert.equal((await c.login('lock_me', 'wrong-' + i)).status, 401);
+  assert.equal((await c.login('lock_me', 'wrong-again')).status, 429);
+  assert.equal((await c.login('lock_me', 'right-pass-1')).status, 429, 'even the right password waits until the lock ends');
+});
+
+test('changing the password signs out the other sessions', async () => {
+  assert.equal((await admin.post('/api/users', { username: 'two_browsers', password: 'first-pass-1', role: 'viewer' })).status, 201);
+  const a = client(app.base), b = client(app.base);
+  assert.equal((await a.login('two_browsers', 'first-pass-1')).status, 200);
+  assert.equal((await b.login('two_browsers', 'first-pass-1')).status, 200);
+  assert.equal((await b.post('/api/auth/change-password', { current_password: 'first-pass-1', new_password: 'second-pass-2' })).status, 200);
+  assert.equal((await a.get('/api/auth/me')).status, 401, 'the other browser is signed out');
+  assert.equal((await b.get('/api/auth/me')).status, 200, 'this browser stays signed in');
+});
+
+test('browser security headers are sent', async () => {
+  const r = await admin.get('/inventory.html');
+  assert.equal(r.headers.get('x-frame-options'), 'SAMEORIGIN');
+  assert.match(r.headers.get('content-security-policy') || '', /frame-ancestors 'self'/);
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(r.headers.get('x-powered-by'), null);
+});
+
+// Last: switches "two-step login required" on, then off again.
+test('two-step login required: a password alone cannot add a phone unless IT opened the set-up', async () => {
+  const u = await admin.post('/api/users', { username: 'needs_mfa', password: 'mfa-pass-1', role: 'viewer' });
+  assert.equal(u.status, 201);
+  app.sql("UPDATE users SET mfa_enabled = 1, mfa_secret = 'JBSWY3DPEHPK3PXP' WHERE username = 'viet'");   // the admin has a phone
+  assert.equal((await admin.put('/api/users/mfa-policy', { required: true })).status, 200);
+  try {
+    app.sql('UPDATE users SET mfa_enroll_until = 0 WHERE id = ?', u.json.id);   // the 72-hour window has passed
+    const c = client(app.base);
+    assert.equal((await c.login('needs_mfa', 'mfa-pass-1')).status, 200);
+    assert.equal((await c.get('/api/assets')).status, 403, 'half signed in: nothing but the set-up');
+    const closed = await c.post('/api/auth/mfa/setup');
+    assert.equal(closed.status, 403, 'set-up refused: ' + closed.text);
+    assert.equal((await admin.post(`/api/users/${u.json.id}/mfa-reset`)).status, 200);   // IT: "Allow 2-step set-up"
+    const c2 = client(app.base);
+    assert.equal((await c2.login('needs_mfa', 'mfa-pass-1')).status, 200);
+    const open = await c2.post('/api/auth/mfa/setup');
+    assert.equal(open.status, 200, open.text);
+    assert.ok(open.json.qr);
+  } finally {
+    assert.equal((await admin.put('/api/users/mfa-policy', { required: false })).status, 200);
+    app.sql("UPDATE users SET mfa_enabled = 0, mfa_secret = '' WHERE username = 'viet'");
+  }
+});

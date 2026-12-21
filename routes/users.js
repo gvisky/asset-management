@@ -7,9 +7,13 @@ const { pagesFor } = require('../lib/access');
 const { isOwner } = require('../lib/owner');   // the app owner's login is protected
 
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+// A new login, or one whose two-step login was reset, may add its authenticator within this time (then ask IT again).
+const ENROLL_MS = 72 * 3600 * 1000;
+// End every session of a login (password reset, rights changed, two-step reset, deleted) — it must sign in again.
+const endSessions = (id) => run('DELETE FROM sessions WHERE user_id = ?', [id]);
 const { normCountry: canonCountry } = require('../lib/countries');
 
-// User management is GLOBAL-admin only. Regional admins cannot manage users.
+// User management is GLOBAL IT admin only (team IT, admin, no country). Regional admins and other teams' admins cannot.
 router.use(requireGlobalAdmin);
 
 // Normalise the countries a user manages: '' / [] → null (= global, all countries);
@@ -26,16 +30,16 @@ const noAssets = (t) => t === 'OT' || t === 'NET';   // OT / Network team: never
 // Asset Inventory access flag (0 = User-Inventory-only, e.g. HR-only members).
 function normAccess(v) { return (v === 0 || v === '0' || v === false || v === 'false') ? 0 : 1; }
 
-// How many GLOBAL admins exist (role admin with no country) — must never hit 0.
+// How many GLOBAL IT admins exist (team IT, role admin, no country) — the only ones who manage logins; must never hit 0.
 async function globalAdminCount() {
-  const r = await get("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND (country IS NULL OR country = '')");
+  const r = await get("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND team = 'IT' AND (country IS NULL OR country = '')");
   return Number(r.c);
 }
 
 // ── GET /api/users — list all users ───────────────────────────────────────
 router.get('/', wrap(async (req, res) => {
-  const rows = await all('SELECT id, username, full_name, role, country, team, asset_access, mfa_enabled, created_at FROM users ORDER BY id');
-  res.json(rows.map(r => ({ ...r, owner: isOwner(r.username) })));
+  const rows = await all('SELECT id, username, full_name, role, country, team, asset_access, mfa_enabled, mfa_enroll_until, weak_password, created_at FROM users ORDER BY id');
+  res.json(rows.map(r => ({ ...r, owner: isOwner(r.username), mfa_setup_open: !r.mfa_enabled && Number(r.mfa_enroll_until) > Date.now() })));
 }));
 
 // ── Two-step login policy: required for everyone (default) or optional ──────────
@@ -58,14 +62,17 @@ router.post('/', wrap(async (req, res) => {
   if (password.length < 6)    return res.status(400).json({ error: 'Password must be at least 6 characters' });
   if (!['admin', 'editor', 'viewer'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
 
-  const exists = await get('SELECT id FROM users WHERE username = ?', [username.trim()]);
-  if (exists) return res.status(409).json({ error: 'Username already exists' });
+  const uname = String(username).trim();
+  if (!/^[A-Za-z0-9._@-]{2,60}$/.test(uname)) return res.status(400).json({ error: 'Username: 2–60 letters, digits, dot, dash, underscore or @' });
+  // Usernames are unique whatever the letter case ("VIET" is the same login as "viet").
+  const exists = await get('SELECT id FROM users WHERE LOWER(username) = LOWER(?)', [uname]);
+  if (exists || isOwner(uname)) return res.status(409).json({ error: 'Username already exists' });
 
   const result = await run(
-    'INSERT INTO users (username, full_name, password_hash, role, country, team, asset_access) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [username.trim(), full_name.trim(), hashPassword(password), role, normCountry(country), normTeam(team), noAssets(normTeam(team)) ? 0 : normAccess(asset_access)]
+    'INSERT INTO users (username, full_name, password_hash, role, country, team, asset_access, mfa_enroll_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [uname, full_name.trim(), hashPassword(password), role, normCountry(country), normTeam(team), noAssets(normTeam(team)) ? 0 : normAccess(asset_access), Date.now() + ENROLL_MS]
   );
-  await audit(req.user, 'USER', null, `Created login "${username.trim()}" — ${role}${normTeam(team) ? `, team ${normTeam(team)}` : ''}, ${normCountry(country) || 'all countries'}`);
+  await audit(req.user, 'USER', null, `Created login "${uname}" — ${role}${normTeam(team) ? `, team ${normTeam(team)}` : ''}, ${normCountry(country) || 'all countries'}`);
   res.status(201).json(await get('SELECT id, username, full_name, role, country, team, asset_access FROM users WHERE id = ?', [result.lastInsertRowid]));
 }));
 
@@ -85,12 +92,13 @@ router.put('/:id', wrap(async (req, res) => {
     return res.status(400).json({ error: 'Invalid role' });
   }
 
+  if (password && String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
   const teamNext = ('team' in req.body) ? normTeam(req.body.team) : (user.team || null);
   // OT members: viewer, editor or OT admin (role admin + team OT = OT editor + activity log / restore; never an IT admin).
   const newRole = role || user.role;
   const newCountry = (country !== undefined) ? normCountry(country) : (user.country || null);
-  const wasGlobalAdmin = user.role === 'admin' && !user.country;
-  const willBeGlobalAdmin = newRole === 'admin' && !newCountry;
+  const wasGlobalAdmin = user.role === 'admin' && user.team === 'IT' && !user.country;
+  const willBeGlobalAdmin = newRole === 'admin' && teamNext === 'IT' && !newCountry;
 
   // Never allow the last global admin to lose global-admin status.
   if (wasGlobalAdmin && !willBeGlobalAdmin && (await globalAdminCount()) <= 1) {
@@ -103,10 +111,10 @@ router.put('/:id', wrap(async (req, res) => {
   await run('UPDATE users SET full_name = ?, role = ?, country = ?, team = ?, asset_access = ? WHERE id = ?',
             [full_name !== undefined ? full_name : user.full_name, newRole, newCountry, newTeam, newAccess, req.params.id]);
 
-  if (password) {
-    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
-    await run('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(password), req.params.id]);
-  }
+  if (password) await run('UPDATE users SET password_hash = ?, weak_password = 0 WHERE id = ?', [hashPassword(password), req.params.id]);
+  // New password or different rights → the login's open sessions end (they sign in again with the new rights).
+  const rightsChanged = newRole !== user.role || (newCountry || '') !== (user.country || '') || (newTeam || '') !== (user.team || '') || Number(newAccess) !== Number(user.asset_access);
+  if (password || rightsChanged) await endSessions(user.id);
   const changed = [
     newRole !== user.role && `role ${user.role} → ${newRole}`,
     (newCountry || '') !== (user.country || '') && `countries ${user.country || 'all'} → ${newCountry || 'all'}`,
@@ -121,15 +129,17 @@ router.put('/:id', wrap(async (req, res) => {
 }));
 
 // ── DELETE /api/users/:id — delete a user ─────────────────────────────────
-// ── POST /api/users/:id/mfa-reset — turn off a user's two-step login (lost phone) ──
-// The user signs in with the password only and can set up the authenticator again.
+// ── POST /api/users/:id/mfa-reset — turn off a user's two-step login (lost phone) and allow a new set-up ──
+// Also used as "Allow 2-step set-up" for a login that has none yet. The user then has 72 hours to sign in with the
+// password and add the authenticator; after that an IT admin must allow it again.
 router.post('/:id/mfa-reset', wrap(async (req, res) => {
   const u = await get('SELECT id, username, mfa_enabled FROM users WHERE id = ?', [req.params.id]);
   if (!u) return res.status(404).json({ error: 'User not found' });
   if (isOwner(u.username) && !isOwner(req.user.username)) return res.status(403).json({ error: `"${u.username}" is the app owner's login — only the owner can reset its two-step login.` });
-  await run("UPDATE users SET mfa_enabled = 0, mfa_secret = '', mfa_pending = '', mfa_recovery = '[]', mfa_last_step = 0 WHERE id = ?", [u.id]);
+  await run("UPDATE users SET mfa_enabled = 0, mfa_secret = '', mfa_pending = '', mfa_recovery = '[]', mfa_last_step = 0, mfa_enroll_until = ? WHERE id = ?", [Date.now() + ENROLL_MS, u.id]);
   await run('DELETE FROM mfa_challenges WHERE user_id = ?', [u.id]);
-  await audit(req.user, 'MFA', null, `Reset two-step login of ${u.username}${u.mfa_enabled ? '' : ' (it was off)'}`);
+  if (u.id !== req.user.id) await endSessions(u.id);
+  await audit(req.user, 'MFA', null, `Reset two-step login of ${u.username}${u.mfa_enabled ? '' : ' (it was off)'} — set-up allowed for 72 hours`);
   res.json({ ok: true });
 }));
 
@@ -144,11 +154,12 @@ router.delete('/:id', wrap(async (req, res) => {
   if (Number(req.params.id) === req.user.id) {
     return res.status(400).json({ error: 'You cannot delete your own account' });
   }
-  if (user.role === 'admin' && !user.country && (await globalAdminCount()) <= 1) {
+  if (user.role === 'admin' && user.team === 'IT' && !user.country && (await globalAdminCount()) <= 1) {
     return res.status(400).json({ error: 'Cannot delete the last global administrator' });
   }
 
   await run('DELETE FROM users WHERE id = ?', [req.params.id]);
+  await endSessions(user.id);
   await audit(req.user, 'USER', null, `Deleted login "${user.username}" (${user.role})`);
   res.json({ message: 'User deleted' });
 }));

@@ -7,7 +7,8 @@
   // ── Brand (one place: name, tagline and logo used by the menu; login.html and lib/brand.js repeat the name) ──
   const BRAND = { name: 'Hayat IT Hub', tagline: 'Assets · People · Network' };
   // Logo mark: an "H" whose crossbar is a hub node, with one orbit dot. Colours follow the menu layout (CSS vars).
-  const LOGO = '<svg class="brand-logo" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--logo-bg,#1F5F3F)"/><path d="M10.5 8.5v15M21.5 8.5v15" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M10.5 16h11" stroke="#fff" stroke-width="2"/><circle cx="16" cy="16" r="3.4" fill="var(--logo-dot,#F2C14E)" stroke="#fff" stroke-width="1.6"/><circle cx="25.6" cy="6.4" r="2.1" fill="var(--logo-dot,#F2C14E)"/></svg>';
+  // Company logo (globe mark, public/img/hayat-mark.png) on a small white tile so it reads on the light menu and the dark top bar.
+  const LOGO = '<img class="brand-logo" src="/img/hayat-mark.png?v=1" width="32" height="32" alt="Hayat">';
 
   // ── Menu layout: "float" (B: light floating sidebar) or "top" (C: top bar + mega menu) ─────────────────────
   // Only HOW the menu is drawn changes. Both layouts draw the SAME list (items() below), so pages, permissions
@@ -125,7 +126,7 @@
     const admin = u.role === 'admin';
     return {
       asset: Number(u.asset_access) !== 0, viewer: u.role === 'viewer', it: team === 'IT', hr: team === 'HR', ot: team === 'OT', net: team === 'NET',
-      otAdmin: !!u.ot_admin, admin, editor: u.role === 'editor', itAdmin: team === 'IT' && admin, globalAdmin: admin && !String(u.country || '').trim(),
+      otAdmin: !!u.ot_admin, admin, editor: u.role === 'editor', itAdmin: team === 'IT' && admin, globalAdmin: admin && team === 'IT' && !String(u.country || '').trim(),
     };
   }
 

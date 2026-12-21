@@ -6,8 +6,24 @@ const QRCode = require('qrcode');
 const { mfaRequired } = require('../lib/mfa-policy');
 const { hashPassword, verifyPassword, newToken, hashToken } = require('../db/auth-utils');
 const { requireAuth, getUserFromRequest } = require('../middleware/auth');
+const { isOwner } = require('../lib/owner');
+const { clientIp } = require('../lib/activity');
+
+// ── Brute-force limits (in memory; one app process) ─────────────────────────────
+// Wrong passwords: 20 per network address and 8 per username in 15 minutes, then refused for the rest of the window
+// (also stops a flood of password checks from slowing the app). Wrong two-step codes: 10 per login in 15 minutes,
+// counted across sign-ins — a new password entry does not give new tries.
+const WINDOW_MS = 15 * 60 * 1000;
+const LIMITS = { ip: 20, user: 8, mfa: 10 };
+const fails = new Map();   // key → [times]
+const recent = (k) => (fails.get(k) || []).filter(t => Date.now() - t < WINDOW_MS);
+const tooMany = (k, max) => recent(k).length >= max;
+const addFail = (k) => { fails.set(k, [...recent(k), Date.now()]); if (fails.size > 20000) for (const [x, v] of fails) if (!v.some(t => Date.now() - t < WINDOW_MS)) fails.delete(x); };
+const clearFails = (k) => fails.delete(k);
+const LOCKED_MSG = 'Too many wrong tries — wait 15 minutes, or ask an IT admin.';
 
 const SESSION_DAYS = 7;
+const DUMMY_HASH = hashPassword(require('crypto').randomBytes(12).toString('hex'));
 const isProd = process.env.NODE_ENV === 'production';
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
@@ -28,12 +44,22 @@ router.post('/login', wrap(async (req, res) => {
     return res.status(400).json({ error: 'Username and password required' });
   }
 
-  const user = await get('SELECT * FROM users WHERE username = ?', [username.trim()]);
-  if (!user || !verifyPassword(password, user.password_hash)) {
-    await audit(user ? { id: user.id, username: user.username } : { id: null, username: String(username).trim().slice(0, 60) },
+  const uname = String(username).trim().slice(0, 60), ipKey = 'ip:' + clientIp(req), userKey = 'user:' + uname.toLowerCase();
+  if (tooMany(ipKey, LIMITS.ip) || tooMany(userKey, LIMITS.user)) {
+    await audit({ id: null, username: uname }, 'LOGIN_FAILED', null, 'Refused — too many wrong passwords (15-minute lock)');
+    return res.status(429).json({ error: LOCKED_MSG });
+  }
+  // Usernames do not depend on letter case.
+  const user = await get('SELECT * FROM users WHERE LOWER(username) = LOWER(?) ORDER BY id LIMIT 1', [uname]);
+  // Same work for an unknown name as for a wrong password (the answer time does not tell which names exist).
+  const ok = verifyPassword(String(password), user ? user.password_hash : DUMMY_HASH) && !!user;
+  if (!ok) {
+    addFail(ipKey); addFail(userKey);
+    await audit(user ? { id: user.id, username: user.username } : { id: null, username: uname },
       'LOGIN_FAILED', null, user ? 'Wrong password' : 'Unknown username');
     return res.status(401).json({ error: 'Invalid username or password' });
   }
+  clearFails(userKey);
 
   // Two-step login on: no session yet — the browser must send the 6-digit code (or a recovery code).
   if (user.mfa_enabled) {
@@ -75,6 +101,11 @@ router.post('/login/mfa', wrap(async (req, res) => {
   const user = await get('SELECT * FROM users WHERE id = ?', [ch.user_id]);
   if (!user || !user.mfa_enabled) { await run('DELETE FROM mfa_challenges WHERE token_hash = ?', [ch.token_hash]); return res.status(401).json({ error: 'Sign in again', restart: true }); }
 
+  const mfaKey = 'mfa:' + user.id;
+  if (tooMany(mfaKey, LIMITS.mfa)) {
+    await run('DELETE FROM mfa_challenges WHERE token_hash = ?', [ch.token_hash]);
+    return res.status(429).json({ error: LOCKED_MSG, restart: true });
+  }
   const raw = String(code).trim();
   let how = null;
   if (/^\d{6}$/.test(raw.replace(/\s+/g, ''))) {
@@ -88,6 +119,7 @@ router.post('/login/mfa', wrap(async (req, res) => {
     }
   }
   if (!how) {
+    addFail(mfaKey);
     const tries = Number(ch.attempts) + 1;
     await audit(user, 'LOGIN_FAILED', null, `Wrong two-step code (try ${tries} of ${MAX_TRIES})`);
     if (tries >= MAX_TRIES) {
@@ -97,6 +129,7 @@ router.post('/login/mfa', wrap(async (req, res) => {
     await run('UPDATE mfa_challenges SET attempts = ? WHERE token_hash = ?', [tries, ch.token_hash]);
     return res.status(401).json({ error: `Wrong code — ${MAX_TRIES - tries} tr${MAX_TRIES - tries === 1 ? 'y' : 'ies'} left` });
   }
+  clearFails(mfaKey);
   await run('DELETE FROM mfa_challenges WHERE token_hash = ?', [ch.token_hash]);
   await startSession(req, res, user, how);
   res.json(publicUser(user));
@@ -108,9 +141,19 @@ router.post('/login/mfa', wrap(async (req, res) => {
 // POST /api/auth/mfa/enable     { code } confirm the app works → on + 10 recovery codes (shown once)
 // POST /api/auth/mfa/recovery   { password } new set of recovery codes
 // POST /api/auth/mfa/disable    always refused — two-step login cannot be turned off by the user (admin: Reset 2-step)
+// Adding a FIRST authenticator: allowed for a fully signed-in session (two-step login optional), but for a session that
+// is only half signed in (two-step login required, none set up yet) only inside the window an IT admin opened — so a
+// leaked or default password alone cannot register an attacker's phone. The app owner is exempt (cannot be locked out).
+const ENROLL_MSG = 'Two-step login set-up is not open for your login. Ask an IT admin to press "Allow 2-step set-up" for you in Users & access, then sign in again within 72 hours.';
+function enrollAllowed(u, req) {
+  if (!req.mfaSetupPending) return true;
+  if (isOwner(u.username)) return true;
+  return Number(u.mfa_enroll_until) > Date.now();
+}
 router.get('/mfa', requireAuth, wrap(async (req, res) => {
-  const u = await get('SELECT mfa_enabled, mfa_recovery FROM users WHERE id = ?', [req.user.id]);
-  res.json({ enabled: !!(u && u.mfa_enabled), recovery_left: u ? recoveryList(u).length : 0 });
+  const u = await get('SELECT username, mfa_enabled, mfa_recovery, mfa_enroll_until FROM users WHERE id = ?', [req.user.id]);
+  res.json({ enabled: !!(u && u.mfa_enabled), recovery_left: u ? recoveryList(u).length : 0,
+    setup_open: !!u && (u.mfa_enabled || enrollAllowed(u, req)), setup_closed_msg: ENROLL_MSG });
 }));
 router.post('/mfa/setup', requireAuth, wrap(async (req, res) => {
   // Already on → moving to a new phone: prove it is you (password + a current code or a recovery code) first.
@@ -118,7 +161,13 @@ router.post('/mfa/setup', requireAuth, wrap(async (req, res) => {
   if (cur && cur.mfa_enabled) {
     const { password, code } = req.body || {};
     if (!verifyPassword(String(password || ''), cur.password_hash)) return res.status(401).json({ error: 'Password is incorrect' });
-    if (totp.verify(cur.mfa_secret, code) == null && !recoveryList(cur).includes(totp.hashRecovery(code))) return res.status(401).json({ error: 'Enter a current 6-digit code from your old phone (or a recovery code)' });
+    const st = totp.verify(cur.mfa_secret, code, { afterStep: Number(cur.mfa_last_step) || 0 });
+    const list = recoveryList(cur), h = totp.hashRecovery(String(code || '').trim());
+    if (st != null) await run('UPDATE users SET mfa_last_step = ? WHERE id = ?', [st, cur.id]);
+    else if (list.includes(h)) await run('UPDATE users SET mfa_recovery = ? WHERE id = ?', [JSON.stringify(list.filter(x => x !== h)), cur.id]);   // used up
+    else return res.status(401).json({ error: 'Enter a current 6-digit code from your old phone (or a recovery code)' });
+  } else if (!enrollAllowed(cur, req)) {
+    return res.status(403).json({ error: ENROLL_MSG, enroll_closed: true });
   }
   const secret = totp.newSecret();
   await run('UPDATE users SET mfa_pending = ? WHERE id = ?', [secret, req.user.id]);
@@ -129,10 +178,11 @@ router.post('/mfa/setup', requireAuth, wrap(async (req, res) => {
 router.post('/mfa/enable', requireAuth, wrap(async (req, res) => {
   const u = await get('SELECT * FROM users WHERE id = ?', [req.user.id]);
   if (!u.mfa_pending) return res.status(400).json({ error: 'Start the setup again' });
+  if (!u.mfa_enabled && !enrollAllowed(u, req)) return res.status(403).json({ error: ENROLL_MSG, enroll_closed: true });
   const st = totp.verify(u.mfa_pending, (req.body || {}).code);
   if (st == null) return res.status(400).json({ error: 'That code is not right — check the phone\'s time is automatic and try the newest code' });
   const codes = totp.newRecoveryCodes();
-  await run('UPDATE users SET mfa_enabled = 1, mfa_secret = ?, mfa_pending = ?, mfa_last_step = ?, mfa_recovery = ? WHERE id = ?',
+  await run('UPDATE users SET mfa_enabled = 1, mfa_enroll_until = 0, mfa_secret = ?, mfa_pending = ?, mfa_last_step = ?, mfa_recovery = ? WHERE id = ?',
     [u.mfa_pending, '', st, JSON.stringify(codes.map(totp.hashRecovery)), u.id]);
   await audit(req.user, 'MFA', null, 'Turned on two-step login (authenticator app)');
   res.json({ enabled: true, recovery_codes: codes });
@@ -181,8 +231,11 @@ router.post('/change-password', requireAuth, wrap(async (req, res) => {
     await audit(req.user, 'PASSWORD', null, 'Password change refused — current password incorrect');
     return res.status(401).json({ error: 'Current password is incorrect' });
   }
-  await run('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(new_password), req.user.id]);
-  await audit(req.user, 'PASSWORD', null, 'Changed own password');
+  await run('UPDATE users SET password_hash = ?, weak_password = 0 WHERE id = ?', [hashPassword(new_password), req.user.id]);
+  // Every OTHER session of this login ends (e.g. a stolen cookie); this browser stays signed in.
+  const sid = (String(req.headers.cookie || '').match(/(?:^|;\s*)sid=([^;]+)/) || [])[1];
+  await run('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', [req.user.id, sid ? hashToken(decodeURIComponent(sid)) : '']);
+  await audit(req.user, 'PASSWORD', null, 'Changed own password (other sessions signed out)');
   res.json({ message: 'Password updated' });
 }));
 

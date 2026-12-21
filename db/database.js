@@ -148,8 +148,7 @@ async function setup() {
   await migrate();
   await seedUsers();
   await ensureOwner();
-  await ensureRegionalUsers();
-  await ensureTeams();
+  await checkDefaultPasswords();
   await seedAssets();
   await seedPersonnel();
   await seedServers();
@@ -824,6 +823,11 @@ async function migrate() {
   const ucols = (await backend.all('PRAGMA table_info(users)')).map(c => c.name);
   if (!ucols.includes('country'))      await backend.run('ALTER TABLE users ADD COLUMN country TEXT DEFAULT NULL');
   if (!ucols.includes('team'))         await backend.run('ALTER TABLE users ADD COLUMN team TEXT DEFAULT NULL');
+  // Two-step login set-up window (ms): an account that has no authenticator yet may add one only before this time —
+  // opened by an IT admin (new login, "Reset 2-step" / "Allow 2-step set-up"). Stops whoever first knows a password from
+  // registering their own phone.
+  if (!ucols.includes('mfa_enroll_until')) await backend.run('ALTER TABLE users ADD COLUMN mfa_enroll_until INTEGER DEFAULT 0');
+  if (!ucols.includes('weak_password')) await backend.run('ALTER TABLE users ADD COLUMN weak_password INTEGER DEFAULT 0');
   if (!ucols.includes('asset_access')) await backend.run('ALTER TABLE users ADD COLUMN asset_access INTEGER NOT NULL DEFAULT 1');
   // Two-step login (TOTP — Google / Microsoft Authenticator). See routes/auth.js + lib/totp.js.
   if (!ucols.includes('mfa_enabled'))   await backend.run('ALTER TABLE users ADD COLUMN mfa_enabled INTEGER NOT NULL DEFAULT 0');
@@ -1622,35 +1626,6 @@ async function setMeta(key, value) {
             [key, String(value)]);
 }
 
-// Assign IT/HR teams and ensure the new HR user (Ha Tran) exists. Idempotent.
-async function ensureTeams() {
-  const IT = ['viet', 'hiep', 'quocviet'];
-  const HR = ['somrutai', 'izzati'];
-  for (const u of IT) await backend.run("UPDATE users SET team = 'IT' WHERE username = ? AND (team IS NULL OR team = '')", [u]);
-  for (const u of HR) await backend.run("UPDATE users SET team = 'HR' WHERE username = ? AND (team IS NULL OR team = '')", [u]);
-
-  // Ha Tran — new HR member for Vietnam (no Asset Inventory access).
-  const exists = await backend.get('SELECT id FROM users WHERE username = ?', ['hatran']);
-  if (!exists) {
-    await backend.run(
-      'INSERT INTO users (username, full_name, password_hash, role, country, team, asset_access) VALUES (?, ?, ?, ?, ?, ?, 0)',
-      ['hatran', 'Ha Tran', hashPassword('hatran123'), 'editor', 'Vietnam', 'HR']
-    );
-    console.log('[seed] Created HR member hatran -> Vietnam (no asset access)');
-  }
-  // Yen — Vietnam HR member (User Inventory only), same as Ha Tran.
-  const yenExists = await backend.get('SELECT id FROM users WHERE username = ?', ['yen']);
-  if (!yenExists) {
-    await backend.run(
-      'INSERT INTO users (username, full_name, password_hash, role, country, team, asset_access) VALUES (?, ?, ?, ?, ?, ?, 0)',
-      ['yen', 'Yen', hashPassword('yen123'), 'editor', 'Vietnam', 'HR']
-    );
-    console.log('[seed] Created HR member yen -> Vietnam (no asset access)');
-  }
-  // HR-only members do not get Asset Inventory access.
-  await backend.run("UPDATE users SET asset_access = 0 WHERE username IN ('hatran', 'yen')");
-}
-
 // On first boot with empty personnel, load db/personnel-seed.json if present.
 async function seedPersonnel() {
   const { c } = await backend.get('SELECT COUNT(*) AS c FROM personnel');
@@ -1679,25 +1654,6 @@ async function seedPersonnel() {
   console.log(`[seed] Loaded ${rows.length} personnel records`);
 }
 
-// Idempotently ensure the regional managers exist (runs on every start).
-// Somrutai → Thailand, Izzati → Malaysia. Both are editors limited to their country.
-async function ensureRegionalUsers() {
-  const managers = [
-    { username: 'somrutai', full_name: 'Somrutai', role: 'editor', country: 'Thailand', password: 'somrutai123' },
-    { username: 'izzati',   full_name: 'Izzati',   role: 'editor', country: 'Malaysia', password: 'izzati123' },
-  ];
-  for (const m of managers) {
-    const exists = await backend.get('SELECT id FROM users WHERE username = ?', [m.username]);
-    if (!exists) {
-      await backend.run(
-        'INSERT INTO users (username, full_name, password_hash, role, country) VALUES (?, ?, ?, ?, ?)',
-        [m.username, m.full_name, hashPassword(m.password), m.role, m.country]
-      );
-      console.log(`[seed] Created regional manager ${m.username} -> ${m.country}`);
-    }
-  }
-}
-
 // Seed the team's accounts on first run (only if no users exist).
 // The app owner's login (lib/owner.js) is always there and always a global admin in the IT team: fixed on every start,
 // recreated with ADMIN_PASS if it was ever removed.
@@ -1720,19 +1676,35 @@ async function ensureOwner() {
 async function seedUsers() {
   const { c } = await backend.get('SELECT COUNT(*) AS c FROM users');
   if (Number(c) > 0) return;
+  // A brand-new database gets ONE login: the app owner (lib/owner.js), a global IT admin. Its password is ADMIN_PASS,
+  // or — if that is not set — a random one printed once in the log. Every other login is made in Users & access.
+  // (Accounts are never re-created on start: a deleted login stays deleted.)
+  const { OWNER } = require('../lib/owner');
+  const pass = process.env.ADMIN_PASS || require('crypto').randomBytes(9).toString('base64url');
+  await backend.run("INSERT INTO users (username, full_name, password_hash, role, team, asset_access) VALUES (?, ?, ?, 'admin', 'IT', 1)",
+    [OWNER, OWNER.charAt(0).toUpperCase() + OWNER.slice(1), hashPassword(pass)]);
+  console.log(process.env.ADMIN_PASS ? `\n  [seed] Created the owner login "${OWNER}" (password = ADMIN_PASS)\n`
+    : `\n  [seed] Created the owner login "${OWNER}" with the one-time password: ${pass}\n         Sign in and change it (and set up two-step login) right away.\n`);
+}
 
-  const team = [
-    { username: 'viet',     full_name: 'Viet',      role: 'admin',  password: process.env.ADMIN_PASS || 'viet123' },
-    { username: 'hiep',     full_name: 'Hiep',      role: 'editor', password: 'hiep123' },
-    { username: 'quocviet', full_name: 'Quoc Viet', role: 'editor', password: 'quocviet123' },
-  ];
-  for (const u of team) {
-    await backend.run(
-      'INSERT INTO users (username, full_name, password_hash, role) VALUES (?, ?, ?, ?)',
-      [u.username, u.full_name, hashPassword(u.password), u.role]
-    );
+// Logins that still use an old default password ("<name>123", from the early seeds): flagged on Users & access and
+// reported to IT in the Inbox until each one is changed. Runs on start; a password change clears the flag.
+async function checkDefaultPasswords() {
+  const { verifyPassword } = require('./auth-utils');
+  const users = await backend.all('SELECT id, username, password_hash FROM users');
+  const weak = [];
+  for (const u of users) {
+    const name = String(u.username || '').toLowerCase();
+    const isWeak = [`${name}123`, name, '123456', 'password'].some(p => verifyPassword(p, u.password_hash));
+    await backend.run('UPDATE users SET weak_password = ? WHERE id = ?', [isWeak ? 1 : 0, u.id]);
+    if (isWeak) weak.push(u.username);
   }
-  console.log('\n  [seed] Created users: viet(admin), hiep(editor), quocviet(editor)\n');
+  if (weak.length) {
+    console.warn(`  [security] ${weak.length} login(s) still use a default password: ${weak.join(', ')} — change them in Users & access`);
+    const msg = `${weak.length} login(s) still use a default password: ${weak.join(', ')}. Change them in Users & access now.`;
+    const last = await backend.get("SELECT id FROM notifications WHERE message = ? AND created_at > datetime('now', '-1 day')", [msg]).catch(() => null);
+    if (!last) await backend.run("INSERT INTO notifications (audience, country, scope, level, message) VALUES ('IT', NULL, 'system', 'warning', ?)", [msg]).catch(() => {});
+  }
 }
 
 // On first boot with an empty assets table, load db/seed-data.json if present.
