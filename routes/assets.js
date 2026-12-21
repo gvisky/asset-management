@@ -534,7 +534,8 @@ router.get('/:id/delivery-form', wrap(async (req, res) => {
 
 // ── GET /api/assets/:id — single asset ───────────────────────────────────────
 router.get('/:id', wrap(async (req, res) => {
-  const row = await get('SELECT * FROM assets WHERE id = ?', [req.params.id]);
+  // A deleted asset is only in the Recycle Bin (admin, GET /deleted) — not readable here, like PUT / DELETE.
+  const row = await get('SELECT * FROM assets WHERE id = ? AND deleted_at IS NULL', [req.params.id]);
   if (!row) return res.status(404).json({ error: 'Asset not found' });
   if (!inScope(req, row.country)) return res.status(403).json({ error: 'Not in your region' });
   // Flag if this asset's model is delete/edit-locked (freezes Asset Type / Brand-Model / Serial).
