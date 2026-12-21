@@ -1,5 +1,15 @@
 [
   {
+    "date": "2026-12-21",
+    "title": "New name, logo and two menu styles",
+    "items": [
+      "The app is now Hayat IT Hub — Assets · People · Network, with a new logo and browser-tab icon.",
+      "Two menu styles: a light side menu (default) or a top bar where each area opens a panel with one line per page.",
+      "Switch any time in the avatar menu → Menu: top bar / side menu. Only the look changes: the same pages, rights and data in both.",
+      "Phones keep the slide-in menu and the bottom bar."
+    ]
+  },
+  {
     "date": "2026-12-16",
     "title": "Devices: 'Use Intune value' works on locked assets",
     "items": [

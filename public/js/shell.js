@@ -4,6 +4,32 @@
    - Top bar: breadcrumb (group ›), one country switch for the whole app (remembered), the bell, the account menu.
    Called by auth.js (ensureAuth) before the older menu code, which then finds every link already in place. */
 (function () {
+  // ── Brand (one place: name, tagline and logo used by the menu; login.html and lib/brand.js repeat the name) ──
+  const BRAND = { name: 'Hayat IT Hub', tagline: 'Assets · People · Network' };
+  // Logo mark: an "H" whose crossbar is a hub node, with one orbit dot. Colours follow the menu layout (CSS vars).
+  const LOGO = '<svg class="brand-logo" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--logo-bg,#1F5F3F)"/><path d="M10.5 8.5v15M21.5 8.5v15" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M10.5 16h11" stroke="#fff" stroke-width="2"/><circle cx="16" cy="16" r="3.4" fill="var(--logo-dot,#F2C14E)" stroke="#fff" stroke-width="1.6"/><circle cx="25.6" cy="6.4" r="2.1" fill="var(--logo-dot,#F2C14E)"/></svg>';
+
+  // ── Menu layout: "float" (B: light floating sidebar) or "top" (C: top bar + mega menu) ─────────────────────
+  // Only HOW the menu is drawn changes. Both layouts draw the SAME list (items() below), so pages, permissions
+  // and data never depend on the layout. Remembered per browser (localStorage "hc-menu"); ?menu=top|float tries one.
+  // docs/MENU-LAYOUTS.md explains how to add a page or a layout.
+  const LAYOUT_KEY = 'hc-menu', LAYOUTS = ['float', 'top'], DEFAULT_LAYOUT = 'float';
+  function getLayout() {
+    try {
+      const q = new URLSearchParams(location.search).get('menu');
+      if (LAYOUTS.includes(q)) { localStorage.setItem(LAYOUT_KEY, q); return q; }
+      const v = localStorage.getItem(LAYOUT_KEY);
+      return LAYOUTS.includes(v) ? v : DEFAULT_LAYOUT;
+    } catch { return DEFAULT_LAYOUT; }
+  }
+  document.documentElement.dataset.menu = getLayout();
+  function setLayout(v) {
+    if (!LAYOUTS.includes(v)) return;
+    try { localStorage.setItem(LAYOUT_KEY, v); } catch { /* private mode */ }
+    location.reload();   // simplest and safest: every page script starts again with the new layout
+  }
+  window.ShellMenu = { get: getLayout, set: setLayout, layouts: LAYOUTS.slice() };
+
   // Menu on the left: pinned open (default) or minimized to icons (opens over the page while the mouse is on it).
   // Remembered in this browser (localStorage "hc-sidebar" = "mini"); set before the page draws, so it does not jump.
   const SB = 'hc-sidebar';
@@ -79,6 +105,21 @@
       ['Admin', 'nav-settings', '/settings.html', 'Settings', 'gear', f.admin && !f.ot && !f.net],
     ];
   }
+  // Area colour + one-line description per page (used by both layouts; the top layout shows the descriptions).
+  const GROUP = {
+    'Home': { k: 'home', c: '#2F7D57' }, 'End-user IT': { k: 'eu', c: '#C2410C' }, 'People': { k: 'people', c: '#B7791F' },
+    'Infrastructure': { k: 'infra', c: '#2B6CB0' }, 'Finance': { k: 'fin', c: '#0E7490' }, 'Insights': { k: 'ins', c: '#805AD5' }, 'Admin': { k: 'admin', c: '#4A5568' },
+  };
+  const DESC = {
+    'nav-dashboard': 'Totals, alerts and what changed lately', 'nav-home': 'Your overview and shortcuts', 'nav-alerts': 'Everything that needs a fix or an answer',
+    'nav-otna': 'OT devices that need attention', 'nav-inventory': 'Laptops, screens, phones and more in every country', 'nav-devices': 'Intune and Entra devices checked against assets',
+    'nav-licenses': 'Software seats and Microsoft 365 licence reclaim', 'nav-maintenance': 'Warranty, repairs, broken and stock, spare parts', 'nav-stocktake': 'Scan campaigns per country or site, QR labels',
+    'nav-userinv': 'Staff in VN, TH and MY, HR fields and leavers', 'nav-servers': 'Servers, switches, VMs and network devices', 'nav-netmap': 'Topology, racks, ports and floor plans',
+    'nav-otrep': 'OT reports, needs attention and activity', 'nav-health': 'Live status of lines, switches and servers', 'nav-budget': 'Budget vs actual per country and year',
+    'nav-reports': 'Excel, PDF and HTML reports, KPIs, KPI Report', 'nav-users': 'Accounts, roles and country access', 'nav-activity': 'Who did what, and when',
+    'nav-bin': 'Restore deleted records', 'nav-settings': 'App settings',
+  };
+
   function flags(u) {
     const team = u.team || '';
     const admin = u.role === 'admin';
@@ -89,6 +130,7 @@
   }
 
   let current = null;   // { group, label }
+  let menuItems = [], menuActive = null;   // the visible menu, shared by both layouts
   let allowed = new Set();   // pages this account may open (menu + tab-only)
   // Families of pages shown as one set of tabs (docs/UX-REDESIGN.md, phase 4). Each page keeps its address.
   const FAMILIES = [
@@ -121,17 +163,18 @@
     allowed = new Set(list.map(x => x[2]));
     let html = '', grp = '';
     for (const [g, id, href, label, icon] of menu) {
-      if (g !== grp) { html += `<div class="nav-section-label">${g}</div>`; grp = g; }
+      if (g !== grp) { const m = GROUP[g] || {}; html += `<div class="nav-section-label" data-g="${m.k || ''}" style="--g:${m.c || '#94a3b8'}">${g}</div>`; grp = g; }
       html += `<a href="${href}" class="nav-link${act && act[1] === id ? ' active' : ''}" id="${id}" title="${label}">${ico(I[icon])}<span>${label}</span></a>`;
     }
     nav.innerHTML = html;
+    menuItems = menu; menuActive = act;
     // Inbox count on the menu (GET /api/inbox?count=1 — cached on the server for 2 minutes).
     if (document.getElementById('nav-alerts') && location.pathname !== '/inbox.html') {
       setTimeout(() => fetch('/api/inbox?count=1').then(r => (r.ok ? r.json() : null)).then(d => d && setInboxCount(d.total)).catch(() => {}), 1200);
     }
     const logo = document.querySelector('.sidebar-logo');
     if (logo) {
-      logo.innerHTML = `<a href="/" class="brand"><span class="brand-mark">H</span><span><b>Hayat IT</b><small>Communication Tools</small></span></a>
+      logo.innerHTML = `<a href="/" class="brand"><span class="brand-mark">${LOGO}</span><span><b>${BRAND.name}</b><small>${BRAND.tagline}</small></span></a>
         <button type="button" class="sb-pin" id="sb-pin" aria-label="Minimize or pin the menu" title="${isMini() ? 'Keep the menu open (pin)' : 'Minimize the menu (more space)'} — Ctrl+B"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="sb-arr" d="m15 10-2 2 2 2"/></svg></button>`;
       document.getElementById('sb-pin').onclick = (e) => { e.preventDefault(); setMini(!isMini()); };
     }
@@ -305,6 +348,61 @@
     if (scanStop) { try { scanStop(); } catch { /* ignore */ } scanStop = null; }
   }
 
+  // ── Layout C: top bar + mega menu (desktop). Draws menuItems — the same list as the sidebar. ────────────────
+  function buildMegabar() {
+    if (getLayout() !== 'top' || document.getElementById('megabar')) return;
+    const wrap = document.querySelector('.main-wrap');
+    if (!wrap || !menuItems.length) return;
+    const groups = [];
+    for (const it of menuItems) { let g = groups.find(x => x.name === it[0]); if (!g) { g = { name: it[0], items: [] }; groups.push(g); } g.items.push(it); }
+    const bar = document.createElement('header');
+    bar.id = 'megabar'; bar.className = 'megabar';
+    const actG = menuActive ? menuActive[0] : '';
+    const tab = (g, i) => {
+      const on = g.name === actG ? ' on' : '';
+      if (g.items.length === 1) {   // one page: the tab is the link
+        const [, id, href, label] = g.items[0];
+        return `<a class="mb-tab${on}" href="${href}" data-mb-id="${id}"${on ? ' aria-current="page"' : ''}>${e(g.name === label ? label : g.name)}</a>`;
+      }
+      return `<button type="button" class="mb-tab${on}" aria-expanded="false" aria-controls="mb-p${i}" data-i="${i}">${e(g.name)}<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
+    };
+    const panel = (g, i) => g.items.length === 1 ? '' : `<div class="mb-panel" id="mb-p${i}" role="menu" aria-label="${e(g.name)}" hidden style="--g:${(GROUP[g.name] || {}).c || '#94a3b8'}">
+        <div class="mb-ph"><span class="mb-dot"></span>${e(g.name)}<small>${g.items.length} pages</small></div>
+        <div class="mb-grid">${g.items.map(([, id, href, label, icon]) => `<a role="menuitem" class="mb-item${menuActive && menuActive[1] === id ? ' on' : ''}" href="${href}" data-mb-id="${id}">
+          <span class="mb-ic">${ico(I[icon] || '')}</span><span><b>${e(label)}</b><small>${e(DESC[id] || '')}</small></span></a>`).join('')}</div></div>`;
+    bar.innerHTML = `<a href="/" class="mb-brand">${LOGO}<span><b>${BRAND.name}</b><small>${BRAND.tagline}</small></span></a>
+      <nav class="mb-tabs" aria-label="Main menu">${groups.map(tab).join('')}</nav>${groups.map(panel).join('')}`;
+    wrap.insertBefore(bar, wrap.firstChild);
+    document.documentElement.classList.add('has-megabar');
+    const close = () => { bar.querySelectorAll('.mb-panel').forEach(p => { p.hidden = true; }); bar.querySelectorAll('button.mb-tab').forEach(b => b.setAttribute('aria-expanded', 'false')); };
+    bar.querySelectorAll('button.mb-tab').forEach((b) => b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const p = document.getElementById('mb-p' + b.dataset.i); const open = p.hidden;
+      close();
+      if (!open) return;
+      p.hidden = false; b.setAttribute('aria-expanded', 'true');
+      const r = b.getBoundingClientRect(), br = bar.getBoundingClientRect();
+      p.style.left = Math.max(16, Math.min(r.left - br.left - 12, bar.clientWidth - p.offsetWidth - 16)) + 'px';
+    }));
+    document.addEventListener('click', (ev) => { if (!bar.contains(ev.target)) close(); });
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') close(); });
+    const n = document.querySelector('#nav-alerts .nav-cnt'); if (n) setInboxCount(parseInt(n.textContent, 10) || 0);
+  }
+
+  // ── Avatar menu: switch the menu layout (only the look changes; pages and data stay the same) ───────────────
+  function buildLayoutSwitch() {
+    const menu = document.querySelector('#user-chrome .uc-menu');
+    if (!menu || document.getElementById('menu-layout-btn')) return;
+    const cur = getLayout(), next = cur === 'top' ? 'float' : 'top';
+    const b = document.createElement('button');
+    b.className = 'btn btn-ghost btn-sm'; b.id = 'menu-layout-btn'; b.setAttribute('role', 'menuitem');
+    b.innerHTML = `${ico(next === 'top' ? '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>' : '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>')} Menu: ${next === 'top' ? 'top bar' : 'side menu'}<span class="uc-tag" style="background:#eef2ff;color:#3730a3">now ${cur === 'top' ? 'top' : 'side'}</span>`;
+    b.title = 'Switch the menu layout (this browser only)';
+    b.onclick = () => setLayout(next);
+    const pw = document.getElementById('mfa-btn-open');
+    menu.insertBefore(b, pw || null);
+  }
+
   function buildTopbar(u) {
     const bar = document.querySelector('.topbar');
     if (!bar || document.getElementById('tb-bell')) return;
@@ -323,6 +421,7 @@
     if (!n) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement('span'); b.className = 'nav-cnt'; l.appendChild(b); }
     b.textContent = n > 999 ? '999+' : String(n);
+    document.querySelectorAll('.mb-tab[data-mb-id="nav-alerts"], .mb-item[data-mb-id="nav-alerts"]').forEach((t) => { let c = t.querySelector('.mb-cnt'); if (!c) { c = document.createElement('span'); c.className = 'mb-cnt'; (t.querySelector('b') || t).appendChild(c); } c.textContent = n > 999 ? '999+' : String(n); });
     const bn = document.querySelector('#bb .bb-n'); if (bn) { bn.textContent = n > 99 ? '99+' : String(n); bn.hidden = false; }
   }
 
@@ -337,8 +436,8 @@
       el.innerHTML = list.slice(0, n).map((u, i) => `<details class="nw-item"${i === 0 ? ' open' : ''}><summary><span class="nw-date">${e(fmtD(u.date))}</span><b>${e(u.title)}</b>${fresh(u.date) ? ' <span class="badge badge-active">New</span>' : ''}</summary>
         ${(u.items || []).length ? `<ul>${u.items.map(x => `<li>${e(x)}</li>`).join('')}</ul>` : ''}</details>`).join('');
     },
-    build(u) { try { buildNav(u); buildTabs(); buildTopbar(u); buildNews(); buildBottomBar(u); } catch (e) { document.documentElement.classList.add('shell-ready'); console.error('shell', e); } },
-    getScope, setScope, current: () => current,
+    build(u) { try { buildNav(u); buildMegabar(); buildTabs(); buildTopbar(u); buildNews(); buildLayoutSwitch(); buildBottomBar(u); } catch (e) { document.documentElement.classList.add('shell-ready'); console.error('shell', e); } },
+    getScope, setScope, current: () => current, brand: BRAND,
   };
   // Safety: never leave the menu hidden.
   setTimeout(() => document.documentElement.classList.add('shell-ready'), 4000);

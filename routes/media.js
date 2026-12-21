@@ -5,6 +5,7 @@
      /media/<token>.jpg      the poster (first frame with a play button) — the picture in the e-mail
    The token is random and long, so only people who get the link can open it; IT can switch the link off or delete the video.
    admin:  GET /api/media · POST /api/media · PUT /api/media/:id/chunk { n, data_b64 } · POST /api/media/:id/done · PUT /api/media/:id · DELETE /api/media/:id */
+const APP = require('../lib/brand');
 const express = require('express');
 const crypto = require('crypto');
 const { get, all, run, audit } = require('../db/database');
@@ -121,7 +122,7 @@ pubRouter.get('/v/:token', wrap(async (req, res) => {
 main{width:min(1100px,100%);padding:24px 16px;box-sizing:border-box}h1{font-size:20px;margin:0 0 12px}video{width:100%;border-radius:10px;background:#000;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 p{color:#94a3b8;white-space:pre-line}footer{margin-top:auto;padding:14px;color:#64748b;font-size:12px}</style></head>
 <body><main><h1>${esc(v.title)}</h1><video controls playsinline preload="metadata"${poster ? ` poster="${poster}"` : ''} src="${src}"></video>${v.note ? `<p>${esc(v.note)}</p>` : ''}</main>
-<footer>Hayat Communication Tools</footer></body></html>`);
+<footer>${APP.name}</footer></body></html>`);
 }));
 
 module.exports = { admin, pub: pubRouter };
