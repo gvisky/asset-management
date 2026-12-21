@@ -1,6 +1,13 @@
 [
   {
     "date": "2026-12-21",
+    "title": "Company logo",
+    "items": [
+      "The app now uses the Hayat company logo: the globe mark in the menu (side menu and top bar), the browser tab icon, the HR and My devices pages, and the full HAYAT logo on the sign-in page."
+    ]
+  },
+  {
+    "date": "2026-12-21",
     "title": "Safer sign-in and logins",
     "items": [
       "Logins are no longer re-created when the app restarts: a deleted login stays deleted. A new installation starts with the owner login only.",

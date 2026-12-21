@@ -124,3 +124,7 @@ html[data-menu] .sidebar::-webkit-scrollbar-thumb { background: #D5DACE; }
 /* Brand line in the side menu: one line, small */
 html[data-menu] .sidebar-logo .brand small { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html[data-menu] .sidebar-logo .brand > span:last-child { min-width: 0; }
+
+/* Company logo (Hayat globe) — same white tile in both layouts */
+img.brand-logo { display: block; width: 32px; height: 32px; padding: 2px; background: #fff; border-radius: 9px; box-sizing: border-box; object-fit: contain; }
+html[data-menu="top"] .mb-brand img.brand-logo { box-shadow: 0 0 0 1px rgba(255,255,255,.15); }

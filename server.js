@@ -95,7 +95,7 @@ app.use(require('./routes/media').pub);   // public: /v/<token> watch page, /med
 
 // Public files that must load before login (login page + shared CSS/JS)
 const PUBLIC_FILES = ['/login.html', '/css/style.css', '/css/report-fonts.css', '/js/auth.js', '/js/login.js', '/favicon.ico',
-  '/img/favicon.svg', '/img/logo-mark.svg',
+  '/img/favicon.svg', '/img/logo-mark.svg', '/img/favicon.png', '/img/hayat-mark.png', '/img/hayat-logo.png',
   '/my-devices.html', '/js/my-devices.js',
   '/hr-review.html', '/js/hr-review.js',   // HR review link (no login; the link's secret is the key)
   '/mfa-setup.html', '/js/mfa-setup.js'];   // two-step login setup (required before any other page)   // "My devices": opened from the personal link, no login
