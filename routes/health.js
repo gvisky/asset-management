@@ -34,6 +34,16 @@ const { inScope, scopeList } = require('../lib/scope');
 const { normCountry } = require('../lib/countries');
 const NETT = require('../lib/net-team');
 
+// Detail from a collector is shown in System Health: no markup characters in it (a stolen collector key must not be able
+// to put HTML / script into IT's page). Numbers, booleans and plain text pass; < > " ' ` are dropped from text.
+function cleanDetail(v, depth = 0) {
+  if (depth > 6) return null;
+  if (typeof v === 'string') return v.replace(/[<>"'`]/g, '').slice(0, 2000);
+  if (typeof v === 'number' || typeof v === 'boolean' || v == null) return v;
+  if (Array.isArray(v)) return v.slice(0, 500).map(x => cleanDetail(x, depth + 1));
+  if (typeof v === 'object') { const o = {}; for (const [k, x] of Object.entries(v).slice(0, 200)) o[String(k).replace(/[<>"'`]/g, '').slice(0, 60)] = cleanDetail(x, depth + 1); return o; }
+  return null;
+}
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 const STATUSES = ['up', 'warn', 'down', 'unknown'];
 const STALE_SECONDS = 180;          // no report for 3 min → shown as "no data"
@@ -91,7 +101,7 @@ router.post('/ingest', wrap(async (req, res) => {
     if (!key) continue;
     const status = STATUSES.includes(c.status) ? c.status : 'unknown';
     let detail = '';
-    try { detail = c.detail ? JSON.stringify(c.detail) : ''; } catch { detail = ''; }
+    try { detail = c.detail ? JSON.stringify(cleanDetail(c.detail)) : ''; } catch { detail = ''; }
     if (detail.length > MAX_DETAIL) detail = '';
     const latency = Number.isFinite(Number(c.latency_ms)) ? Math.round(Number(c.latency_ms)) : null;
     const sid = mine.has(Number(c.server_id)) ? Number(c.server_id) : null;   // only a device this collector was given

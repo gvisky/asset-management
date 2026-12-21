@@ -54,10 +54,10 @@
       </div>
       <div id="hr-p-ret" hidden>
       <h2 style="margin:0 0 6px">${esc(D.country)}: take equipment back</h2>
-      <p class="text-muted" style="margin:0 0 12px">Press <b>↩ Return</b> on the laptop / device you collect. You sign as HR (the person may already have left).
+      <p class="text-muted" style="margin:0 0 12px">Devices of people who are leaving. Press <b>↩ Return</b> on the laptop / device you collect. You sign as HR (the person may already have left).
         The asset goes back to IT stock with a signed record, and IT is told at once.</p>
       <div class="hr-top"><input id="hr-aq" type="search" placeholder="Search person, asset code, serial, model…">
-        <label class="hr-only"><input type="checkbox" id="hr-only" checked> Leavers only</label></div>
+        </div>
       <div id="hr-assets"><p class="text-muted">Loading…</p></div>
       </div>`;
     box.querySelector('.hr-tabs').addEventListener('click', (e) => {
@@ -67,7 +67,6 @@
       if (t.dataset.tab === 'ret' && !A) loadAssets();
     });
     $('hr-aq').addEventListener('input', renderAssets);
-    $('hr-only').addEventListener('change', renderAssets);
     $('hr-assets').addEventListener('click', onAssetClick);
     $('hr-reporter').addEventListener('input', () => $('hr-reporter').classList.remove('hr-need'));
     $('hr-q').addEventListener('input', render);
@@ -103,13 +102,12 @@
   let openId = null, pads = null;
   async function loadAssets() {
     try { A = (await post('assets', {})).assets; } catch (e) { $('hr-assets').innerHTML = `<p>${esc(e.message)}</p>`; return; }
-    if (!A.some(a => a.leaver)) $('hr-only').checked = false;
     renderAssets();
   }
   function renderAssets() {
     if (!A) return;
-    const q = $('hr-aq').value.trim().toLowerCase(), only = $('hr-only').checked;
-    const list = A.filter(a => (!only || a.leaver || a.done) && (!q || `${a.holder} ${a.email} ${a.code} ${a.serial} ${a.model} ${a.type} ${a.computer}`.toLowerCase().includes(q)));
+    const q = $('hr-aq').value.trim().toLowerCase();   // the server lists leavers' devices only
+    const list = A.filter(a => (!q || `${a.holder} ${a.email} ${a.code} ${a.serial} ${a.model} ${a.type} ${a.computer}`.toLowerCase().includes(q)));
     $('hr-assets').innerHTML = list.length ? list.map(a => `<div class="hr-row hr-asset${a.done ? ' done' : ''}${a.leaver ? ' lv' : ''}" data-id="${a.id}">
         <div class="hr-ah"><div><b>${esc(a.holder)}</b>${a.why ? ` <span class="hr-why">${esc(a.why)}</span>` : ''}
           <small>${esc([a.type, a.model].filter(Boolean).join(' · '))} · <b>${esc(a.code)}</b> · SN ${esc(a.serial || '—')}${a.computer ? ' · ' + esc(a.computer) : ''}${a.site ? ' · ' + esc(a.site) : ''}</small></div>
@@ -125,7 +123,7 @@
           </div>
           <p class="text-muted" style="font-size:12.5px;margin:6px 0">You confirm you received this equipment back from ${esc(a.holder)} with its accessories and in the condition described. Recorded with your name, the time and your network address.</p>
           <button type="button" class="btn btn-primary" data-save="${a.id}">Sign &amp; save</button></div>` : ''}
-      </div>`).join('') : `<p class="text-muted" style="padding:12px 0">${only ? 'No equipment held by leavers. Untick “Leavers only” to see everyone’s.' : 'Nothing matches.'}</p>`;
+      </div>`).join('') : `<p class="text-muted" style="padding:12px 0">${q ? 'Nothing matches.' : 'No equipment held by people who are leaving. If someone left and is not here, tell IT (tab “Who has left”).'}</p>`;
     pads = openId ? [pad($('hr-sig'))] : null;
   }
   async function onAssetClick(e) {

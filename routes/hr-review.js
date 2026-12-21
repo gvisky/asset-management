@@ -207,9 +207,11 @@ async function heldAssets(country) {
   }).sort((x, y) => (y.leaver - x.leaver) || String(x.holder).localeCompare(String(y.holder)));
 }
 
+// Only devices of LEAVERS (IT status leaving / deleted, No Hayat Member, a last day, or reported by HR) are listed and can
+// be returned through the link — the link can never unassign a working colleague's device.
 pub.post('/assets', wrap(async (req, res) => {
   const l = await linkOf(req, res); if (!l) return;
-  res.json({ country: l.country, assets: await heldAssets(l.country) });
+  res.json({ country: l.country, assets: (await heldAssets(l.country)).filter(a => a.leaver) });
 }));
 
 pub.post('/return', wrap(async (req, res) => {
@@ -222,6 +224,7 @@ pub.post('/return', wrap(async (req, res) => {
   const a = await get('SELECT * FROM assets WHERE id = ? AND deleted_at IS NULL', [Number(b.asset_id)]);
   if (!a || a.country !== l.country) return res.status(404).json({ error: 'This asset is not on the list for this country.' });
   if (!String(a.user_name || '').trim() && !String(a.ad_name || '').trim()) return res.status(400).json({ error: 'This asset has already been returned.' });
+  if (!(await heldAssets(l.country)).some(x => x.id === a.id && x.leaver)) return res.status(403).json({ error: 'Only devices of people who are leaving can be returned here. Ask IT for anyone else.' });
   const status = b.status === 'Broken' ? 'Broken' : 'Stock';
   const person = await holderPerson(a);
   const actor = { username: `HR link (${l.country}): ${reporter}`, full_name: reporter };

@@ -152,7 +152,7 @@
 
   // CSV download of rows: cols = [[header, row => value], …]
   function csv(name, rows, cols) {
-    const q = (v) => { const s = String(v == null ? '' : v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const q = (v) => { const s = String(v == null ? '' : v).replace(/^([=+\-@\t\r])(?!\d+([.,]\d+)?$)/, "'$1"); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const text = '﻿' + [cols.map(c => q(c[0])).join(','), ...rows.map(r => cols.map(c => q(c[1](r))).join(','))].join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));

@@ -31,7 +31,7 @@ function statusBadge(status) {
     Stock:  'badge-stock',
   };
   const dot = { Active: '●', Broken: '●', Stock: '●' };
-  return `<span class="badge ${map[status] || ''}">${dot[status] || ''} ${status}</span>`;
+  return `<span class="badge ${map[status] || ''}">${dot[status] || ''} ${htmlEsc(status)}</span>`;
 }
 
 // Location badge HTML

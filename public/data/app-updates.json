@@ -1,6 +1,17 @@
 [
   {
     "date": "2026-12-21",
+    "title": "Safer pages and public links",
+    "items": [
+      "HR link → Return assets: only devices of people who are leaving are listed and can be returned; the HR signature must be a real drawn signature.",
+      "My devices 'ask everyone' link: an answer there is no longer a signature — no signed Delivery / Custody form is made from it. IT is told to check it, and the person's own link (📨) still confirms and signs. User Inventory shows '☑ answered (shared link)'.",
+      "Server Inventory view, System Health and the Delete buttons on Licences / Servers now show text exactly as typed or imported, never as page code.",
+      "Network map drawings (SVG) open as pictures only. CSV downloads protect cells that start with = + - @ so Excel does not run them as formulas.",
+      "Video links that IT switches off stop playing within an hour (no long cache)."
+    ]
+  },
+  {
+    "date": "2026-12-21",
     "title": "Country rights checked everywhere",
     "items": [
       "Users limited to some countries now see and change only those countries in every module: HR links, Budget, SAP mapping, Network map, OT activity, repair history and server pictures.",

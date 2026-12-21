@@ -17,9 +17,10 @@
 
    Open link ("ask everyone", easier): one link for all staff (or one country), e.g. in a mass email / Teams
    post. The person types their work email (main or second); when it is in User Inventory their devices are
-   shown and they confirm. A confirm_links row (campaign_id) is made per person, so status, report and the
-   signed forms work the same. Weaker than the personal link: anyone who knows a colleague's email could
-   open their list — every answer keeps IP / browser, and wrong emails are limited per IP.
+   shown and they answer. A confirm_links row (campaign_id) is made per person, so status and report work the same.
+   Weaker than the personal link — anyone who knows a colleague's email could answer for them — so an answer on the
+   shared link is NOT a signature: no Delivery / Custody form is made from it, IT is told to check it with the
+   person, and the person's own (personal) link can still confirm and sign.
 
    IT admin (logged in):
      GET  /api/confirm/person/:id        status: links, last confirmation per asset, current assets
@@ -102,7 +103,7 @@ async function personFor(req, res) {
 
 admin.get('/person/:id', wrap(async (req, res) => {
   const p = await personFor(req, res); if (!p) return;
-  const links = await all(`SELECT id, email, created_by, created_at, expires_at, opened_at, verified_at, confirmed_at, attempts, revoked
+  const links = await all(`SELECT id, email, created_by, created_at, expires_at, opened_at, verified_at, confirmed_at, attempts, revoked, campaign_id
       FROM confirm_links WHERE person_id = ? ORDER BY id DESC LIMIT 10`, [p.id]);
   const conf = await all(`SELECT c.* FROM asset_confirmations c WHERE c.person_id = ? AND c.id IN
       (SELECT MAX(id) FROM asset_confirmations WHERE person_id = ? GROUP BY asset_id, COALESCE(device_key, '')) ORDER BY c.confirmed_at DESC`, [p.id, p.id]);
@@ -268,7 +269,11 @@ pub.post('/verify', wrap(async (req, res) => {
 
 pub.post('/confirm', wrap(async (req, res) => {
   const l = await linkFor(req, res); if (!l) return;
-  if (l.confirmed_at) return res.status(409).json({ error: `Already confirmed on ${l.confirmed_at} UTC.` });
+  if (l.confirmed_at) {
+    if (l.campaign_id) await notify({ audience: 'IT', country: null, scope: 'personnel', level: 'warning',
+      message: `📋 My devices (shared link): someone tried to answer again for person #${l.person_id} (already answered ${l.confirmed_at} UTC) — check with the person.` });
+    return res.status(409).json({ error: `Already answered on ${l.confirmed_at} UTC.${l.campaign_id ? ' If that was not you, tell IT — IT will send you your own link.' : ''}` });
+  }
   if (!(await checkEmail(req, res, l))) return;
   const p = await get('SELECT id, display_name, email, country, mobile_policy FROM personnel WHERE id = ?', [l.person_id]);
   const assets = await assetsOf(p);
@@ -296,15 +301,19 @@ pub.post('/confirm', wrap(async (req, res) => {
   }
   stmts.push({ sql: 'UPDATE confirm_links SET confirmed_at = ? WHERE id = ?', args: [at, l.id] });
   await batch(stmts);
-  const who = { id: null, username: `${p.email} (My devices)` };
-  for (const a of assets) await audit(who, 'CONFIRM_ASSET', a.id, `My devices: ${p.display_name} ${byId.get(a.id).have ? 'confirmed they have' : 'says NOT with them'} ${label(a)} — signed with ${signed}`);
-  for (const m of mobiles) await audit(who, 'CONFIRM_ASSET', null, `My devices: ${p.display_name} ${byKey.get(m.key).have ? 'confirmed they have' : 'says NOT with them'} ${mobileLabel(m)} — signed with ${signed}`);
-  if (!assets.length && !mobiles.length) await audit(who, 'CONFIRM_ASSET', null, `My devices: ${p.display_name} confirmed they have no company device registered — signed with ${signed}`);
+  const shared = !!l.campaign_id;
+  const how = shared ? `answered on the shared link with ${signed} (not a signature — IT to check)` : `signed with ${signed}`;
+  const who = { id: null, username: `${p.email} (My devices${shared ? ', shared link' : ''})` };
+  for (const a of assets) await audit(who, 'CONFIRM_ASSET', a.id, `My devices: ${p.display_name} ${byId.get(a.id).have ? 'confirmed they have' : 'says NOT with them'} ${label(a)} — ${how}`);
+  for (const m of mobiles) await audit(who, 'CONFIRM_ASSET', null, `My devices: ${p.display_name} ${byKey.get(m.key).have ? 'confirmed they have' : 'says NOT with them'} ${mobileLabel(m)} — ${how}`);
+  if (!assets.length && !mobiles.length) await audit(who, 'CONFIRM_ASSET', null, `My devices: ${p.display_name} confirmed they have no company device registered — ${how}`);
+  if (shared) await notify({ audience: 'IT', country: p.country || null, scope: 'personnel', level: 'info',
+    message: `📋 My devices (shared link) — ${p.display_name}: answered from IP ${ip}. Check it with them; for signed forms send their own link (📨).` });
   const extra = String(req.body.extra || '').trim().slice(0, 300);
   if (extra) await audit(who, 'CONFIRM_ASSET', null, `My devices: ${p.display_name} also has / notes: "${extra}"`);
   if (notHave.length || extra) await notify({ audience: 'IT', country: p.country || null, scope: 'personnel', level: 'warning',
     message: `📋 My devices — ${p.display_name}: ${notHave.length ? `NOT with them: ${notHave.join('; ')}` : ''}${notHave.length && extra ? ' · ' : ''}${extra ? `other device / note: "${extra}"` : ''}` });
-  res.json({ ok: true, confirmed_at: at, count: assets.length + mobiles.length, not_with_me: notHave.length, signed_with: signed });
+  res.json({ ok: true, confirmed_at: at, count: assets.length + mobiles.length, not_with_me: notHave.length, signed_with: signed, shared });
 }));
 
 // ── Signed forms (admins / editors): Delivery-Acceptance form + Custody Agreement with the e-signature ──
@@ -316,7 +325,8 @@ forms.use(requireAuth);
 forms.use((req, res, next) => (req.user && ['admin', 'editor'].includes(req.user.role) && req.user.asset_access !== 0 ? next() : res.status(403).json({ error: 'Admins and editors with Asset Inventory access only' })));
 const dmy = (d) => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; };
 async function formsData(req, res, linkId) {
-  const l = await get('SELECT * FROM confirm_links WHERE id = ? AND confirmed_at IS NOT NULL', [linkId]);
+  // Only answers on a PERSONAL link are signatures (the shared "ask everyone" link is not — see the top of this file).
+  const l = await get('SELECT * FROM confirm_links WHERE id = ? AND confirmed_at IS NOT NULL AND campaign_id IS NULL', [linkId]);
   const p = l && await get('SELECT id, display_name, email, ad_email, country, department FROM personnel WHERE id = ?', [l.person_id]);
   if (!l || !p || !inScope(req, p.country)) { res.status(404).json({ error: 'No signed confirmation found' }); return null; }
   const rows = await all(`SELECT c.*, a.asset_s4, a.asset_code, a.asset_type, a.brand_model, a.serial_no, a.department AS a_dept
@@ -340,8 +350,11 @@ async function formsData(req, res, linkId) {
 }
 const signatureText = (d) => `E-signed (My devices) by ${d.signed.with} · ${d.signed.at} UTC · IP ${d.signed.ip} · ref ${d.signed.ref}`;
 forms.get('/person/:id', wrap(async (req, res) => {
-  const l = await get('SELECT id FROM confirm_links WHERE person_id = ? AND confirmed_at IS NOT NULL ORDER BY id DESC LIMIT 1', [Number(req.params.id)]);
-  if (!l) return res.status(404).json({ error: 'Not confirmed yet' });
+  const l = await get('SELECT id FROM confirm_links WHERE person_id = ? AND confirmed_at IS NOT NULL AND campaign_id IS NULL ORDER BY id DESC LIMIT 1', [Number(req.params.id)]);
+  if (!l) {
+    const shared = await get('SELECT id FROM confirm_links WHERE person_id = ? AND confirmed_at IS NOT NULL AND campaign_id IS NOT NULL LIMIT 1', [Number(req.params.id)]);
+    return res.status(404).json({ shared: !!shared, error: shared ? 'Answered on the shared link only — that is not a signature. Send the person their own link (📨) for the signed forms.' : 'Not confirmed yet' });
+  }
   const d = await formsData(req, res, l.id); if (d) res.json(d);
 }));
 forms.get('/:linkId/delivery.xlsx', wrap(async (req, res) => {

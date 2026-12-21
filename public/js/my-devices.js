@@ -106,7 +106,7 @@
     try {
       const r = await call('confirm', { email, items, extra: document.getElementById('md-extra').value.trim() });
       main.innerHTML = `<div class="md-stop"><div class="md-big">✅</div><h2 class="md-h">Thank you, ${esc(data.name)}!</h2>
-        <p>Your confirmation was recorded on <b>${esc(r.confirmed_at)} UTC</b> (${r.count} device${r.count === 1 ? '' : 's'}), signed with <b>${esc(r.signed_with)}</b>.</p>
+        <p>Your confirmation was recorded on <b>${esc(r.confirmed_at)} UTC</b> (${r.count} device${r.count === 1 ? '' : 's'}), ${r.shared ? `answered with <b>${esc(r.signed_with)}</b>. IT may check it with you and send you your own link to sign.` : `signed with <b>${esc(r.signed_with)}</b>.`}</p>
         ${r.not_with_me ? `<p>IT has been told about the ${r.not_with_me} device${r.not_with_me === 1 ? '' : 's'} you do not have, and may contact you.</p>` : ''}
         <p class="text-muted text-sm">You can close this page.</p></div>`;
     } catch (e) { err.textContent = e.message; btn.disabled = false; }

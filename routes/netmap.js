@@ -766,6 +766,8 @@ router.get('/drawing/:id', wrap(async (req, res) => {
   const d = await get('SELECT name, category, mime, data_b64 FROM net_drawings WHERE id = ?', [Number(req.params.id)]);
   if (!d || (isOT(req) && !otDrawing(d))) return res.status(404).end();
   res.setHeader('Content-Type', d.mime || 'image/png'); res.setHeader('Cache-Control', 'private, max-age=600');
+  // A drawing is only a picture: an SVG opened on its own cannot run script or load anything (sandboxed).
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'");
   res.send(Buffer.from(d.data_b64 || '', 'base64'));
 }));
 const pct = (v) => Math.max(0, Math.min(100, Number(v) || 0));
