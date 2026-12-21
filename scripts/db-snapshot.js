@@ -9,7 +9,7 @@
 //   • Move from Turso to the server:    node scripts/db-snapshot.js /data/assets.db --force
 //     (then remove TURSO_* from deploy/.env and restart — the app uses the local file)
 //
-// (db/backup.js only covers the first 10 tables; this copies all of them.)
+//   • By hand:                         npm run backup   (→ backups/assets-<date>_<time>.db)
 const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
@@ -24,7 +24,9 @@ if (!out) { console.error('Usage: node scripts/db-snapshot.js <target.db> [--for
   await db.init();
   const src = process.env.TURSO_DATABASE_URL ? 'Turso' : `local file ${process.env.DB_PATH || 'db/assets.db'}`;
 
-  const target = path.resolve(out);
+  // A folder (ends with / or exists as a folder) → a dated file name in it.
+  const isDir = /[\\/]$/.test(out) || (fs.existsSync(out) && fs.statSync(out).isDirectory());
+  const target = isDir ? path.resolve(out, `assets-${new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '')}.db`) : path.resolve(out);
   if (process.env.DB_PATH && path.resolve(process.env.DB_PATH) === target && !process.env.TURSO_DATABASE_URL) {
     console.error('Target is the same file as the source.'); process.exit(1);
   }

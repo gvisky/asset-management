@@ -30,7 +30,7 @@ async function startApp() {
   db.prepare("INSERT INTO app_meta (key, value) VALUES ('mfa_required', '0') ON CONFLICT(key) DO UPDATE SET value = '0'").run();
   db.close();
   return {
-    base, log: () => log,
+    base, dbPath, log: () => log,
     // Change the throw-away database directly (test set-up only), e.g. sql("UPDATE users SET … WHERE id = ?", 3).
     sql(q, ...args) { const d = new DatabaseSync(dbPath); try { return d.prepare(q).run(...args); } finally { d.close(); } },
     async stop() { proc.kill(); await new Promise(r => proc.once('exit', r)); fs.rmSync(dir, { recursive: true, force: true }); },

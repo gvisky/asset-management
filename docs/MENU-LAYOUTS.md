@@ -53,7 +53,7 @@ What this means in practice:
    ```html
    <link rel="stylesheet" href="/css/style.css?v=…">
    <link rel="stylesheet" href="/css/menu-layouts.css?v=20261221a">
-   <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+   <link rel="icon" href="/img/favicon.png?v=1" type="image/png">
    ```
    and the scripts `shell.js` → `auth.js` → `app.js` … at the end of `<body>`.
 2. Add one line to `items(f)` in `shell.js`, e.g.
@@ -78,14 +78,10 @@ Nothing else is needed: the sidebar and the top-bar panel both pick the page up.
 |---|---|---|
 | Name | **Hayat IT Hub** (was "Hayat Communication Tools" / "Hayat IT") | `BRAND` in `public/js/shell.js` (menu), `lib/brand.js` (reports, Excel, HTML export, video page), `public/login.html`, page `<title>`s |
 | Tagline | **Assets · People · Network** | same places |
-| Logo mark | An **H** whose crossbar is a hub node, plus one orbit dot — "IT hub connecting assets, people and network" | inline in `shell.js` (`LOGO`, colours from CSS `--logo-bg` / `--logo-dot`), files in `public/img/` |
+| Logo | The **Hayat company logo** (globe mark) — replaced the first "H hub" mark in Dec 2026 | `public/img/hayat-mark.png` (menu, on a white tile), `hayat-logo.png` (full HAYAT logo, sign-in page), `favicon.png` (browser tab) |
 
-Logo files (`public/img/`):
-
-- `logo-mark.svg` — forest green (layout B, login page)
-- `logo-mark-coral.svg` — coral on ink (layout C)
-- `logo-wordmark-forest.svg`, `logo-wordmark-coral.svg` — mark + name + tagline, for slides, email signatures and docs
-- `favicon.svg` — browser tab icon (all pages)
+To change the logo: replace those three PNG files (same names) and bump `?v=` where they are used (`shell.js` `LOGO`,
+`login.html`, the `<link rel="icon">` lines, `my-devices.html`, `hr-review.html`).
 
 To rename the app: change `BRAND` in `shell.js`, `lib/brand.js`, the `<h1>` in `login.html`, and run
 `sed -i 's/ — Hayat IT Hub<\/title>/ — New Name<\/title>/' public/*.html`.
@@ -98,7 +94,7 @@ To rename the app: change `BRAND` in `shell.js`, `lib/brand.js`, the `<h1>` in `
 |---|---|
 | `public/js/shell.js` | `BRAND`, `LOGO`, layout state (`getLayout` / `setLayout` / `ShellMenu`), `GROUP` + `DESC`, area colour on group labels, `buildMegabar()` (layout C), `buildLayoutSwitch()` (avatar menu), inbox count on the top bar |
 | `public/css/menu-layouts.css` | **new** — both layouts' colours and geometry |
-| `public/*.html` (30 shell pages) | link `menu-layouts.css` + `favicon.svg`, `shell.js?v=20261221a`, titles "— Hayat IT Hub" |
+| `public/*.html` (30 shell pages) | link `menu-layouts.css` + the favicon, `shell.js?v=20261221a`, titles "— Hayat IT Hub" |
 | `public/login.html`, `public/mfa-setup.html` | new name, logo, light background |
 | `public/img/*.svg` | **new** logo + favicon files |
 | `lib/brand.js` | **new** — app name for generated files |

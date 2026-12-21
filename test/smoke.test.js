@@ -351,6 +351,22 @@ test('Network map drawings are served sandboxed (an SVG cannot run script)', asy
   assert.match(r.headers.get('content-security-policy') || '', /sandbox/);
 });
 
+// ── Backup: the nightly snapshot copies every table, and the check reads it back ──
+test('backup snapshot holds every table and row, and passes the check', async () => {
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hayat-bak-')), 'snap.db');
+  const env = { ...process.env, DB_PATH: app.dbPath }; delete env.TURSO_DATABASE_URL; delete env.TURSO_AUTH_TOKEN;
+  execFileSync(process.execPath, ['scripts/db-snapshot.js', out], { cwd: ROOT, env, stdio: 'pipe' });
+  const check = execFileSync(process.execPath, ['scripts/db-check.js', out, '--json'], { cwd: ROOT, stdio: 'pipe' }).toString();
+  const snap = JSON.parse(check.trim().split('\n').pop());
+  assert.equal(snap.ok, true);
+  const live = JSON.parse(execFileSync(process.execPath, ['scripts/db-check.js', app.dbPath, '--json'], { cwd: ROOT, stdio: 'pipe' }).toString().trim().split('\n').pop());
+  for (const t of ['assets', 'users', 'personnel', 'asset_docs', 'audit_log', 'net_devices', 'budget_item']) assert.equal(snap.counts[t], live.counts[t], `table ${t}`);
+  assert.equal(Object.keys(snap.counts).length, Object.keys(live.counts).length, 'same number of tables');
+  fs.rmSync(path.dirname(out), { recursive: true, force: true });
+});
+
 // Last: switches "two-step login required" on, then off again.
 test('two-step login required: a password alone cannot add a phone unless IT opened the set-up', async () => {
   const u = await admin.post('/api/users', { username: 'needs_mfa', password: 'mfa-pass-1', role: 'viewer' });

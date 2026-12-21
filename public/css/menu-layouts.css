@@ -13,13 +13,9 @@ html[data-menu] {
   --menu-accent: #1F5F3F;     /* selected page */
   --menu-accent-fg: #ffffff;
   --menu-ground: #EEF0EA;     /* page background behind the floating menu */
-  --logo-bg: #1F5F3F;
-  --logo-dot: #F2C14E;
 }
 html[data-menu="top"] {
   --menu-accent: #1B1B3A;
-  --logo-bg: #F26B4F;
-  --logo-dot: #1B1B3A;
   --mb-ink: #1B1B3A;
   --mb-coral: #F26B4F;
 }
