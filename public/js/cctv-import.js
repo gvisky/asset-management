@@ -15,7 +15,7 @@ const CctvImport = (() => {
   }
   async function needXlsx() {
     if (window.XLSX) return;
-    await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '/js/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+    await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '/js/vendor/xlsx.full.min.js?v=0.20.3'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   }
   // Pictures in cells: sheet cell vm → metadata → rich value → rel → xl/media/imageN → { sheet row: dataURL }.
   async function readPictures(buf) {

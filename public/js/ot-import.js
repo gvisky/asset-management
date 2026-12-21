@@ -15,7 +15,7 @@ const OTDeviceImport = (() => {
   }
   async function needXlsx() {
     if (window.XLSX) return;
-    await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '/js/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+    await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '/js/vendor/xlsx.full.min.js?v=0.20.3'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   }
   function start() {
     $('oi-b').innerHTML = `<p>Upload the OT device list (CMDB, e.g. <b>CMDB_OEE.xlsx</b>): columns Manufacturer, Device, Model, Serial Number, Name, IPAddress, Mac, Vlan, ConnectedDevice, PortCount, OT system.</p>
