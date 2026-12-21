@@ -148,7 +148,7 @@ function renderKpis(stats, scopedTo) {
 }
 
 function breakdownTable(firstCol, entries, totalRow) {
-  const head = `<thead><tr><th>${firstCol}</th><th class="num">Total</th>${STATUSES.map(s => `<th class="num">${s.key}</th>`).join('')}<th style="width:32%">Status mix</th></tr></thead>`;
+  const head = `<thead><tr><th>${firstCol}</th><th class="num">Total</th>${STATUSES.map(s => `<th class="num">${s.key}</th>`).join('')}<th class="mix-col">Status mix</th></tr></thead>`;
   const row = ({ name, t, href, cls = '' }) => `<tr class="${cls}">
       <td>${href ? `<a href="${href}">${escHtml(name)}</a>` : escHtml(name)}</td>
       <td class="num"><b>${fmt(t.total)}</b></td>

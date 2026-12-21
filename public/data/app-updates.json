@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-21",
+    "title": "Charts: one bar size everywhere",
+    "items": [
+      "All chart bars now have the same thickness (16 px) and the same rounded corners — Status mix in Assets by Country / by Type matches Top reasons, Needs attention, Licences and the other charts.",
+      "The Status mix column on the Overview is wider, so the bars are longer and easier to compare."
+    ]
+  },
+  {
+    "date": "2026-12-21",
     "title": "New chart style everywhere",
     "items": [
       "Every chart has a new look: rounded bars with a soft gradient on a light track, a clean dashed grid, and a hover highlight (the other bars fade a little).",
