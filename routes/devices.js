@@ -168,7 +168,7 @@ router.get('/stats', wrap(async (req, res) => {
 // Body: { files: [csvText, …] } (any order — each file is recognised by its headers).
 router.post('/import', wrap(async (req, res) => {
   if (!IMPORTS_ENABLED) return importsOff(res);
-  if (!isITAdmin(req.user)) return res.status(403).json({ error: 'Only an IT admin can import' });
+  if (!globalITAdmin(req)) return res.status(403).json({ error: 'Only a global IT admin can import (the files cover every country)' });
   const texts = (req.body && Array.isArray(req.body.files)) ? req.body.files : [];
   if (!texts.length) return res.status(400).json({ error: 'No files received' });
 

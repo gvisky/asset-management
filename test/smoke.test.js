@@ -208,6 +208,90 @@ test('browser security headers are sent', async () => {
   assert.equal(r.headers.get('x-powered-by'), null);
 });
 
+// ── Country scope (security review, Dec 2026): a Thailand IT admin / editor cannot reach Vietnam's data ──
+let th;   // { admin, editor, viewer } clients limited to Thailand
+async function thailandLogins() {
+  if (th) return th;
+  const mk = async (username, role, team) => {
+    const r = await admin.post('/api/users', { username, password: 'thai-pass-1', role, country: 'Thailand', team });
+    assert.equal(r.status, 201, r.text);
+    const c = client(app.base); assert.equal((await c.login(username, 'thai-pass-1')).status, 200); return c;
+  };
+  th = { admin: await mk('th_it_admin', 'admin', 'IT'), editor: await mk('th_it_editor', 'editor', 'IT'), viewer: await mk('th_viewer', 'viewer', '') };
+  return th;
+}
+
+test('scope: HR links — a Thailand IT admin sees and makes only Thailand links', async () => {
+  const t = await thailandLogins();
+  assert.equal((await admin.post('/api/hr-review/links', { country: 'Vietnam' })).status, 200);
+  const list = await t.admin.get('/api/hr-review/links');
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.json.countries.map(c => c.country), ['Thailand']);
+  assert.equal((await t.admin.post('/api/hr-review/links', { country: 'Vietnam' })).status, 403);
+  assert.equal((await t.admin.post('/api/hr-review/links', { country: 'Thailand' })).status, 200);
+});
+
+test('scope: Budget — Vietnam lines are hidden from and cannot be deleted by a Thailand IT admin', async () => {
+  const t = await thailandLogins();
+  const row = { country: 'Vietnam', year: 2031, kind: 'approved', oc: 'OPEX', project: 'VN secret project', budget: Array(12).fill(100) };
+  const imp = await admin.post('/api/budget/import', { rows: [row], file_name: 'test.xlsx' });
+  assert.equal(imp.status, 200, imp.text);
+  const seen = await t.admin.get('/api/budget');
+  assert.equal(seen.status, 200);
+  assert.ok(!JSON.stringify(seen.json).includes('VN secret project'), 'Thailand admin does not see Vietnam lines');
+  assert.equal((await t.admin.del('/api/budget/Vietnam/2031')).status, 403);
+  assert.ok(JSON.stringify((await admin.get('/api/budget')).json).includes('VN secret project'), 'Vietnam lines still there');
+});
+
+test('scope: SAP — a Thailand upload replaces only Thailand rows', async () => {
+  const t = await thailandLogins();
+  const XLSX = require('xlsx');
+  const file = (rows) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Asset S4 (main code)', 'Description', 'Date', 'Currency', 'Cost Center', 'Quantity'], ...rows]), 'S'); return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }).toString('base64'); };
+  assert.equal((await admin.post('/api/sap/apply', { xlsx_base64: file([['VN100000001', 'VN laptop', '2024-01-01', 'VND', 'VN01103107', 1]]), name: 'vn.xlsx' })).status, 200);
+  const r = await t.admin.post('/api/sap/apply', { xlsx_base64: file([['TH200000001', 'TH laptop', '2024-01-01', 'THB', 'TH01100001', 1]]), name: 'th.xlsx' });
+  assert.equal(r.status, 200, r.text);
+  const all = JSON.stringify((await admin.get('/api/sap/mapping')).json);
+  assert.ok(all.includes('VN100000001'), 'Vietnam SAP row kept');
+  assert.ok(all.includes('TH200000001'), 'Thailand SAP row added');
+  assert.ok(!JSON.stringify((await t.admin.get('/api/sap/mapping')).json).includes('VN100000001'), 'Thailand admin does not see Vietnam SAP rows');
+});
+
+test('scope: Network map — Vietnam site is read-only and invisible for Thailand users', async () => {
+  const t = await thailandLogins();
+  const d = await admin.post('/api/netmap/device', { site: 'Hayat Factory', hostname: 'VN-CORE-01', port_count: 4, port_prefix: 'Gi1/0/' });
+  assert.equal(d.status, 200, d.text);
+  const map = await t.editor.get('/api/netmap');
+  assert.ok(!(map.json.sites || []).some(x => x.site === 'Hayat Factory'), 'site not listed');
+  assert.equal((await t.editor.put('/api/netmap/port', { device_id: d.json.id, port: 'Gi1/0/1', peer_host: 'EVIL', vlan: '999' })).status, 403);
+  assert.equal((await t.admin.del(`/api/netmap/device/${d.json.id}`)).status, 403);
+  assert.equal((await t.admin.get('/api/netmap?site=Hayat%20Factory')).status, 403);
+  assert.equal((await admin.put('/api/netmap/port', { device_id: d.json.id, port: 'Gi1/0/1', peer_host: 'SW-2', vlan: '10' })).status, 200, 'global admin still can');
+});
+
+test('scope: User Inventory report is for HR / IT only; repair history and server pictures follow the country', async () => {
+  const t = await thailandLogins();
+  assert.equal((await t.viewer.get('/api/reports/users.xlsx')).status, 403);
+  assert.equal((await t.viewer.get('/api/reports/offboarding.xlsx')).status, 403);
+  const vn = (await admin.post('/api/assets', { country: 'Vietnam', brand_model: 'VN repair', serial_no: 'TEST-SN-REP' })).json;
+  assert.equal((await t.viewer.get(`/api/maintenance/by/asset/${vn.id}`)).status, 403);
+  const srv = await admin.post('/api/servers', { country: 'Vietnam', hostname: 'VN-SRV-01', category: 'Server' });
+  assert.equal(srv.status, 201, srv.text);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64').toString('base64');
+  const ph = await t.admin.post('/api/servers/photos', { items: [{ server_id: srv.json.id, mime: 'image/png', b64: png }] });
+  assert.ok(ph.status === 200 || ph.status === 403);
+  assert.equal((await admin.get(`/api/servers/${srv.json.id}/photo`)).status, 404, 'Vietnam server picture not replaced by Thailand admin');
+});
+
+test('licence keys: viewers see the licence but not the key', async () => {
+  const t = await thailandLogins();
+  const l = await admin.post('/api/licenses', { name: 'Test Office', total_seats: 5, license_key: 'SECRET-KEY-123', country: 'Thailand' });
+  assert.equal(l.status, 201, l.text);
+  const v = await t.viewer.get(`/api/licenses/${l.json.id}`);
+  assert.equal(v.status, 200, v.text);
+  assert.notEqual(v.json.license_key, 'SECRET-KEY-123');
+  assert.equal((await admin.get(`/api/licenses/${l.json.id}`)).json.license_key, 'SECRET-KEY-123');
+});
+
 // Last: switches "two-step login required" on, then off again.
 test('two-step login required: a password alone cannot add a phone unless IT opened the set-up', async () => {
   const u = await admin.post('/api/users', { username: 'needs_mfa', password: 'mfa-pass-1', role: 'viewer' });

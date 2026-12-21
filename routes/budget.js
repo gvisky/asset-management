@@ -12,12 +12,16 @@
 const express = require('express');
 const router = express.Router();
 const XLSX = require('xlsx');
-const { all, run, batch, audit } = require('../db/database');
+const { get, all, run, batch, audit } = require('../db/database');
 const { requireAuth, requireITAdmin } = require('../middleware/auth');
 const core = require('../public/js/budget-core');
 
 router.use(requireAuth);
 router.use(requireITAdmin);
+// Country scope: an IT admin limited to some countries only sees, imports, edits and deletes those countries' budget.
+const { inScope } = require('../lib/scope');
+const mine = (req) => (r) => !!r && inScope(req, r.country);
+const notYours = (res) => res.status(403).json({ error: 'Not in your region' });
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
 const COUNTRIES = core.COUNTRIES;
@@ -70,7 +74,7 @@ async function loadGlMap() {
 
 // ── GET /api/budget — all items + per country/year source info ───────────────
 router.get('/', wrap(async (req, res) => {
-  const rows = await all('SELECT * FROM budget_item ORDER BY country, year, oc, proj_group, proj_category, program, project, sub_project, gl_no');
+  const rows = (await all('SELECT * FROM budget_item ORDER BY country, year, oc, proj_group, proj_category, program, project, sub_project, gl_no')).filter(mine(req));
   const items = rows.map(toItem);
   const src = {};
   for (const it of items) {
@@ -78,7 +82,7 @@ router.get('/', wrap(async (req, res) => {
     const s = src[k] = src[k] || { country: it.country, year: it.year, kind: it.kind, source_file: it.source_file, imported_at: it.imported_at, actual_months: 0, lines: 0 };
     s.lines++; s.actual_months = Math.max(s.actual_months, it.actual_months);
   }
-  const finance = (await all('SELECT * FROM fin_posting ORDER BY country, year, period, s4_gl, posting_date')).map(r => ({
+  const finance = (await all('SELECT * FROM fin_posting ORDER BY country, year, period, s4_gl, posting_date')).filter(mine(req)).map(r => ({
     id: r.id, country: r.country, year: Number(r.year), period: Number(r.period), ...Object.fromEntries(FIN_TEXT.map(c => [c, r[c] || ''])),
     amount: Number(r.amount) || 0, usd: Number(r.usd) || 0, usd_calc: Number(r.usd_calc) || 0, source_file: r.source_file || '', imported_at: r.imported_at || '' }));
   const finSrc = {};
@@ -155,7 +159,7 @@ router.post('/import', wrap(async (req, res) => {
     catch (e) { return res.status(400).json({ error: e.message || 'Could not read the Excel file' }); }
   }
   if (!Array.isArray(raw)) return res.status(400).json({ error: 'No file provided' });
-  try { res.json(await importRows(raw, body.file_name, req.user, !!body.dry_run)); }
+  try { res.json(await importRows(raw.filter(mine(req)), body.file_name, req.user, !!body.dry_run)); }
   catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
 }));
 
@@ -226,12 +230,13 @@ async function importFinance(raw, fileNameIn, user, dryRun) {
 router.post('/finance-import', wrap(async (req, res) => {
   const body = req.body || {};
   if (!Array.isArray(body.rows)) return res.status(400).json({ error: 'No rows provided' });
-  try { res.json(await importFinance(body.rows, body.file_name, req.user, !!body.dry_run)); }
+  try { res.json(await importFinance(body.rows.filter(mine(req)), body.file_name, req.user, !!body.dry_run)); }
   catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
 }));
 router.delete('/finance/:country/:year', wrap(async (req, res) => {
   const { country } = req.params, year = Number(req.params.year);
   if (!COUNTRIES.includes(country) || !year) return res.status(400).json({ error: 'Bad country/year' });
+  if (!inScope(req, country)) return notYours(res);
   await run('DELETE FROM fin_posting WHERE country = ? AND year = ?', [country, year]);
   await audit(req.user, 'BUDGET_DELETE', null, `Deleted Finance control ${country} ${year}`);
   res.json({ ok: true });
@@ -242,6 +247,9 @@ router.patch('/:id/note', wrap(async (req, res) => {
   const id = Number(req.params.id);
   if (!id) return res.status(400).json({ error: 'Bad id' });
   const note = str((req.body || {}).note, 2000);
+  const item = await get('SELECT country FROM budget_item WHERE id = ?', [id]);
+  if (!item) return res.status(404).json({ error: 'Line not found' });
+  if (!inScope(req, item.country)) return notYours(res);
   await run('UPDATE budget_item SET note = ? WHERE id = ?', [note, id]);
   res.json({ ok: true, id, note });
 }));
@@ -250,6 +258,7 @@ router.patch('/:id/note', wrap(async (req, res) => {
 router.delete('/:country/:year', wrap(async (req, res) => {
   const { country } = req.params, year = Number(req.params.year);
   if (!COUNTRIES.includes(country) || !year) return res.status(400).json({ error: 'Bad country/year' });
+  if (!inScope(req, country)) return notYours(res);
   await run('DELETE FROM budget_item WHERE country = ? AND year = ?', [country, year]);
   await audit(req.user, 'BUDGET_DELETE', null, `Deleted budget ${country} ${year}`);
   res.json({ ok: true });
@@ -261,7 +270,7 @@ router.delete('/:country/:year', wrap(async (req, res) => {
 // the English translation next to each Turkish text.
 const MON = core.MONTHS;
 router.get('/export.xlsx', wrap(async (req, res) => {
-  const items = (await all('SELECT * FROM budget_item ORDER BY year, country, oc, proj_group, proj_category, program, project, sub_project, gl_no')).map(toItem);
+  const items = (await all('SELECT * FROM budget_item ORDER BY year, country, oc, proj_group, proj_category, program, project, sub_project, gl_no')).filter(mine(req)).map(toItem);
   const glMap = await loadGlMap();
   const wb = XLSX.utils.book_new();
   const years = [...new Set(items.map(i => i.year))].sort();
