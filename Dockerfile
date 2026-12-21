@@ -5,6 +5,8 @@ WORKDIR /app
 
 # Install production dependencies only
 COPY package*.json ./
+# SheetJS (xlsx) is not on npm in a fixed version: its official build is kept in vendor/ (from cdn.sheetjs.com)
+COPY vendor ./vendor
 RUN npm install --omit=dev
 
 # Copy application source

@@ -15,7 +15,7 @@
 (function () {
   async function lib() {
     if (window.XLSX) return window.XLSX;
-    await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+    await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '/vendor/xlsx.full.min.js?v=0.20.3'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
     return window.XLSX;
   }
   const T = (v) => String(v == null ? '' : v).replace(/ /g, ' ').replace(/\s+/g, ' ').trim();

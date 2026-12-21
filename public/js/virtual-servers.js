@@ -65,7 +65,7 @@
       <div class="text-sm text-muted">${r.last_image ? `VM image ${esc(fmt(r.last_image))}${imgAge > 7 ? ' ⚠' : ''}` : 'no VM image backup'}${r.backup_fails ? ` · <b style="color:#b91c1c">${r.backup_fails} failed (7 d)</b>` : ''}</div>`;
   }
   // Read the report: Outlook .msg (a compound file — read with the CFB reader that comes with SheetJS), .eml or text.
-  async function lib() { if (window.XLSX) return window.XLSX; await new Promise((ok2, bad) => { const sc = document.createElement('script'); sc.src = '/vendor/xlsx.full.min.js'; sc.onload = ok2; sc.onerror = bad; document.head.appendChild(sc); }); return window.XLSX; }
+  async function lib() { if (window.XLSX) return window.XLSX; await new Promise((ok2, bad) => { const sc = document.createElement('script'); sc.src = '/vendor/xlsx.full.min.js?v=0.20.3'; sc.onload = ok2; sc.onerror = bad; document.head.appendChild(sc); }); return window.XLSX; }
   async function reportText(file) {
     if (/\.msg$/i.test(file.name)) {
       const X = await lib(), cfb = X.CFB.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
