@@ -97,7 +97,7 @@ function rowHtml(s, inGroup) {
         <div style="display:flex;gap:6px">
           <button class="btn btn-ghost btn-sm" onclick="onView(${s.id})" title="View"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
           <button class="btn btn-ghost btn-sm si-ed-e" onclick="onEdit(${s.id})" title="Edit"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-          <button class="btn btn-danger btn-sm si-ed" onclick="onDelete(${s.id}, '${sAttr(s.hostname || s.asset_code)}')" title="Delete"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+          <button class="btn btn-danger btn-sm si-ed" onclick="onDelete(${s.id}, ${jsArg(s.hostname || s.asset_code)})" title="Delete"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
         </div>
       </td>
     </tr>`;
@@ -234,6 +234,8 @@ function renderPagination(total, page, limit) {
 }
 
 // ── View ───────────────────────────────────────────────────────────────────────
+// View window: every value is escaped (it may come from an imported file) except these, which are built as HTML here.
+const VIEW_HTML = new Set(['Status', 'Warranty', 'Network IPs / services', 'Network map']);
 async function onView(id) {
   try {
     const s = await apiGet(`${SAPI}/${id}`);
@@ -244,7 +246,7 @@ async function onView(id) {
       ['Country', s.country], ['Location', s.location], ['Status', statusBadge(s.status)],
       ['IP Address', s.ip_address], ['OS', s.os], ['Role', s.role],
       ['CPU', s.cpu], ['RAM', s.ram], ['Storage', s.storage], ['Serial #', s.serial_no],
-      ['Purchase Date', s.purchase_date], ['Warranty', warrantyBadge(s.warranty_expiry) || s.warranty_expiry],
+      ['Purchase Date', s.purchase_date], ['Warranty', warrantyBadge(s.warranty_expiry) || sEsc(s.warranty_expiry)],
       ['Vendor', s.vendor], ['Cost', s.cost], ['PO Number', s.po_number],
       ['History Usage', s.history_usage], ['Remark', s.remark],
       ['Network IPs / services', sEsc(s.net_info || '')],
@@ -254,7 +256,7 @@ async function onView(id) {
     document.getElementById('view-body').innerHTML = `
       <img class="si-photo" src="/api/servers/${s.id}/photo" alt="" onerror="this.remove()">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
-        ${fields.map(([l, v]) => `<div><div class="form-label" style="margin-bottom:3px">${l}</div><div style="font-size:13.5px;white-space:pre-line">${v || '<span class="text-muted">—</span>'}</div></div>`).join('')}
+        ${fields.map(([l, v]) => `<div><div class="form-label" style="margin-bottom:3px">${l}</div><div style="font-size:13.5px;white-space:pre-line">${(VIEW_HTML.has(l) ? v : sEsc(v)) || '<span class="text-muted">—</span>'}</div></div>`).join('')}
       </div>
       <div class="si-maint" style="margin-top:22px;border-top:1px solid var(--border);padding-top:16px">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">

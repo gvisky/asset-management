@@ -81,7 +81,7 @@ const pubRouter = express.Router();
 pubRouter.get('/media/:file', wrap(async (req, res) => {
   const m = String(req.params.file).match(/^([A-Za-z0-9_-]+)\.(mp4|webm|mov|jpg)$/); if (!m) return res.status(404).end();
   const v = await open(m[1]); if (!v) return res.status(404).end();
-  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (m[2] === 'jpg') { if (!v.poster_b64) return res.status(404).end(); return res.type('image/jpeg').send(Buffer.from(v.poster_b64, 'base64')); }
   // Range (seek / iPhone): only the pieces that are needed are read.
@@ -112,7 +112,10 @@ pubRouter.get('/media/:file', wrap(async (req, res) => {
 }));
 pubRouter.get('/v/:token', wrap(async (req, res) => {
   const v = await open(req.params.token); if (!v) return gone(res);
-  const base = `${String(req.headers['x-forwarded-proto'] || req.protocol).split(',')[0].trim()}://${req.get('host')}`, src = `${base}/media/${v.token}.mp4`, poster = v.poster_b64 ? `${base}/media/${v.token}.jpg` : '';
+  // Only http/https and a plain host name go into the page (the headers are not trusted).
+  const proto = /^https?$/.test(String(req.headers['x-forwarded-proto'] || req.protocol).split(',')[0].trim()) ? String(req.headers['x-forwarded-proto'] || req.protocol).split(',')[0].trim() : 'https';
+  const host = /^[A-Za-z0-9.-]+(:\d+)?$/.test(String(req.get('host') || '')) ? req.get('host') : 'localhost';
+  const base = `${proto}://${host}`, src = `${base}/media/${v.token}.mp4`, poster = v.poster_b64 ? `${base}/media/${v.token}.jpg` : '';
   res.setHeader('Cache-Control', 'no-cache');
   res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(v.title)}</title><meta name="robots" content="noindex">

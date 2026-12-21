@@ -44,7 +44,7 @@ async function loadLicenses() {
           <div style="display:flex;gap:6px">
             <button class="btn btn-ghost btn-sm" onclick="onManage(${l.id})" title="Manage seats">Seats</button>
             <button class="btn btn-ghost btn-sm" onclick="onEdit(${l.id})" title="Edit">Edit</button>
-            <button class="btn btn-danger btn-sm" onclick="onDelete(${l.id}, '${lEsc(l.name).replace(/'/g, "\\'")}')" title="Delete">✕</button>
+            <button class="btn btn-danger btn-sm" onclick="onDelete(${l.id}, ${jsArg(l.name)})" title="Delete">✕</button>
           </div>
         </td>
       </tr>`).join('');

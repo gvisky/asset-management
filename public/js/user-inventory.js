@@ -264,7 +264,7 @@ function renderTable(rows) {
     // My devices: status only (confirmed → signed forms; not confirmed → IT admins can open the details / a personal link).
     const canForms = window.CURRENT_USER && ['admin', 'editor'].includes(window.CURRENT_USER.role);
     const conf = p.devices_confirmed_at
-      ? `<div class="text-sm${canForms ? ' md-conf-link' : ''}" style="color:${p.devices_not_have ? '#b91c1c' : '#15803d'}" ${canForms ? `onclick="openSignedForms(${p.id})" title="Open the signed forms (Delivery form, Custody Agreement)"` : 'title="Confirmed by the user on My devices"'}>${p.devices_not_have ? `⚠ ${p.devices_not_have} not with them` : '✅ confirmed'} ${esc(String(p.devices_confirmed_at).slice(0, 10))}${canForms ? ' 📄' : ''}</div>`
+      ? `<div class="text-sm${canForms ? ' md-conf-link' : ''}" style="color:${p.devices_not_have ? '#b91c1c' : '#15803d'}" ${canForms ? `onclick="openSignedForms(${p.id})" title="Open the signed forms (Delivery form, Custody Agreement)"` : 'title="Confirmed by the user on My devices"'}>${p.devices_not_have ? `⚠ ${p.devices_not_have} not with them` : Number(p.devices_confirmed_shared) ? '☑ answered (shared link)' : '✅ confirmed'} ${esc(String(p.devices_confirmed_at).slice(0, 10))}${canForms && !Number(p.devices_confirmed_shared) ? ' 📄' : ''}</div>`
       : (p.confirm_sent_at || Number(p.active_count || 0) > 0) ? `<div class="text-sm text-muted${canEditUsers ? ' md-conf-link' : ''}" ${canEditUsers ? `onclick="openConfirm(${p.id})" ` : ''}title="${p.confirm_sent_at ? 'Link sent / opened, not confirmed yet' : 'Not confirmed yet (My devices)'}${canEditUsers ? ' — click for details or a personal link' : ''}">${p.confirm_sent_at ? `⏳ waiting since ${esc(String(p.confirm_sent_at).slice(0, 10))}` : '○ not confirmed'}</div>` : '';
     assetsCell += conf;
     // In User Inventory but missing from the latest Azure user export → left / disabled / renamed?
@@ -714,7 +714,7 @@ async function openConfirm(id) {
   try { d = await apiGet('/api/confirm/person/' + id); } catch (e) { b.innerHTML = '<p class="text-muted">Could not load.</p>'; return; }
   document.getElementById('mdc-t').textContent = `✉️ My devices — ${d.person.display_name}`;
   const st = (l) => {
-    if (l.confirmed_at) return `✅ confirmed ${mdcDate(l.confirmed_at)}`;
+    if (l.confirmed_at) return l.campaign_id ? `☑ answered on the shared link ${mdcDate(l.confirmed_at)} — not a signature, check with the person` : `✅ confirmed ${mdcDate(l.confirmed_at)}`;
     if (l.revoked) return 'replaced by a newer link';
     if (l.expires_at < d.now) return 'expired';
     if (l.attempts >= 5 && !l.verified_at) return `🔒 locked (${l.attempts} wrong emails)`;
@@ -794,7 +794,7 @@ async function openSignedForms(id) {
   b.innerHTML = '<p class="text-muted">Loading…</p>'; f.innerHTML = '';
   let d;
   try { d = await apiGet('/api/confirm-forms/person/' + id); }
-  catch (e) { b.innerHTML = '<p class="text-muted">No signed confirmation found.</p>'; return; }
+  catch (e) { let m = 'No signed confirmation found.'; try { m = JSON.parse(e.message).error || m; } catch {} b.innerHTML = `<p class="text-muted">${esc(m)}</p>`; return; }
   document.getElementById('mdc-t').textContent = `📄 Signed forms — ${d.person.name}`;
   const c = d.link_id;
   b.innerHTML = `<div class="sf-stamp">✔ <b>E-signed on My devices</b> by <b>${esc(d.signed.with)}</b> · ${esc(d.signed.at)} UTC · IP ${esc(d.signed.ip)} · ref ${esc(d.signed.ref)}

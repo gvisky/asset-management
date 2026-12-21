@@ -81,7 +81,7 @@ router.get('/export.csv', wrap(async (req, res) => {
   const src = source(req.query);
   const { w, params } = where(req.query);
   const rows = await all(`SELECT * FROM ${src} ${w} ORDER BY at DESC, id DESC LIMIT 50000`, params);
-  const q = (v) => { const s = String(v == null ? '' : v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const q = (v) => { const s = String(v == null ? '' : v).replace(/^([=+\-@\t\r])(?!\d+([.,]\d+)?$)/, "'$1"); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const csv = '﻿' + ['When (UTC),User,Area,Action,Details,IP,Source'].concat(rows.map(r => [r.at, r.who, r.area, r.action, r.text, r.ip, r.src].map(q).join(','))).join('\r\n');
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="audit-and-activities-${new Date().toISOString().slice(0, 10)}.csv"`);

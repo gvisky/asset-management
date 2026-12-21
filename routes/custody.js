@@ -33,7 +33,11 @@ function readSignature(dataUrl) {
   const m = String(dataUrl || '').match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
   if (!m || m[1].length > MAX_SIG) return null;
   const buf = Buffer.from(m[1], 'base64');
-  return buf.length > 200 ? buf : null;          // an empty canvas is tiny
+  // A real PNG picture: the PNG signature, an IHDR header and a sensible size (the pad is ~300–1600 px wide).
+  if (buf.length <= 200 || buf.toString('latin1', 1, 4) !== 'PNG' || buf.toString('latin1', 12, 16) !== 'IHDR') return null;
+  const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
+  if (!(w >= 50 && w <= 4000 && h >= 30 && h <= 3000)) return null;
+  return buf;
 }
 
 // People (User Inventory) of your countries, for the handover picker.

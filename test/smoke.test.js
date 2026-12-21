@@ -292,6 +292,65 @@ test('licence keys: viewers see the licence but not the key', async () => {
   assert.equal((await admin.get(`/api/licenses/${l.json.id}`)).json.license_key, 'SECRET-KEY-123');
 });
 
+// ── Code in pages and public links (security review PR 3) ──────────────────
+const PNG_SIG = (() => {   // a real (blank) 300×120 PNG, like the signature pad makes
+  const zlib = require('node:zlib');
+  const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const w = 300, h = 120, ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h, 255); for (let y = 0; y < h; y++) raw[y * (w * 3 + 1)] = 0;
+  for (let x = 20; x < 280; x++) { const y = 60 + Math.round(20 * Math.sin(x / 15)); raw.fill(0, y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3); }
+  return 'data:image/png;base64,' + Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+})();
+
+test('HR link: only leavers\' devices can be returned, and the signature must be a real picture', async () => {
+  // Two Thailand staff with a laptop each; one is leaving.
+  const mkPerson = (name, email, status) => app.sql("INSERT INTO personnel (country, display_name, email, status) VALUES ('Thailand', ?, ?, ?)", name, email, status);
+  mkPerson('Stay Worker', 'stayw@hayat.com.tr', 'Active'); mkPerson('Leave Worker', 'leavew@hayat.com.tr', 'to be delete');
+  const stay = (await admin.post('/api/assets', { country: 'Thailand', brand_model: 'Stay laptop', serial_no: 'TEST-HR-1', user_name: 'Stay Worker', ad_name: 'stayw' })).json;
+  const leave = (await admin.post('/api/assets', { country: 'Thailand', brand_model: 'Leave laptop', serial_no: 'TEST-HR-2', user_name: 'Leave Worker', ad_name: 'leavew' })).json;
+  const link = await admin.post('/api/hr-review/links', { country: 'Thailand' });
+  const token = link.json.url.split('#t=')[1];
+  const anon = client(app.base);
+  const list = await anon.post('/api/hr-review/public/assets', { token });
+  const ids = list.json.assets.map(a => a.id);
+  assert.ok(ids.includes(leave.id) && !ids.includes(stay.id), 'only the leaver\'s laptop is listed');
+  const ret = (asset_id, sig) => anon.post('/api/hr-review/public/return', { token, asset_id, reporter: 'HR Test', status: 'Stock', hr_signature: sig });
+  assert.equal((await ret(stay.id, PNG_SIG)).status, 403, 'a working colleague\'s laptop cannot be returned');
+  assert.equal((await ret(leave.id, 'data:image/png;base64,' + Buffer.from('x'.repeat(400)).toString('base64'))).status, 400, 'random bytes are not a signature');
+  const ok = await ret(leave.id, PNG_SIG);
+  assert.equal(ok.status, 200, ok.text);
+});
+
+test('My devices shared ("ask everyone") link: an answer is not a signature — no signed forms', async () => {
+  app.sql("INSERT INTO personnel (country, display_name, email, status) VALUES ('Vietnam', 'Shared Answer', 'sharedans@hayat.com.tr', 'Active')");
+  const c = await admin.post('/api/confirm/campaigns', { country: 'Vietnam' });
+  assert.equal(c.status, 200, c.text);
+  const token = c.json.url.split('#t=')[1];
+  const anon = client(app.base);
+  const v = await anon.post('/api/my-devices/verify', { token, email: 'sharedans@hayat.com.tr' });
+  assert.equal(v.status, 200, v.text);
+  const r = await anon.post('/api/my-devices/confirm', { token, email: 'sharedans@hayat.com.tr', items: [] });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.shared, true);
+  const pid = (await admin.get('/api/personnel?search=sharedans')).json;
+  const person = (pid.data || pid.rows || pid)[0];
+  const f = await admin.get(`/api/confirm-forms/person/${person.id}`);
+  assert.equal(f.status, 404);
+  assert.equal(f.json.shared, true);
+});
+
+test('Network map drawings are served sandboxed (an SVG cannot run script)', async () => {
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64');
+  const up = await admin.post('/api/netmap/drawings', { site: 'Hayat Factory', name: 'Test plan', mime: 'image/svg+xml', data_b64: svg });
+  assert.equal(up.status, 200, up.text);
+  const list = await admin.get('/api/netmap/drawings?site=Hayat%20Factory');
+  const d = list.json.find(x => x.name === 'Test plan');
+  const r = await admin.get(`/api/netmap/drawing/${d.id}`);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-security-policy') || '', /sandbox/);
+});
+
 // Last: switches "two-step login required" on, then off again.
 test('two-step login required: a password alone cannot add a phone unless IT opened the set-up', async () => {
   const u = await admin.post('/api/users', { username: 'needs_mfa', password: 'mfa-pass-1', role: 'viewer' });
