@@ -28,6 +28,9 @@ const REPORTS = [
   { group: 'Maintenance', id: 'warranty',    title: 'Warranty Due',     desc: 'Assets & servers expiring/expired within 90 days.' },
   { group: 'IT', id: 'health',   title: 'System Health', desc: 'Collectors, the latest status of every check, and the history of status changes.', teams: ['IT'] },
   { group: 'IT', id: 'licenses', title: 'Licenses',      desc: 'Licenses with seats used and renewal dates.' },
+  { group: 'IT', id: 'network',  title: 'Network map',   desc: 'Network devices and switch ports per site (used / free), the internet lines\' latest check, and every change of the last 90 days.', teams: ['IT'] },
+  { group: 'IT', id: 'budget-export', title: 'Budget vs actual (Excel)', desc: 'IT admins. Every budget line per country and year with the monthly budget and actual — the same data as the Budget page.', href: '/api/budget/export.xlsx', hrefLabel: '📊 Excel', itAdmin: true },
+  { group: 'IT', id: 'logins',   title: 'Logins & security', desc: 'Global IT admins. Every login: rights, team, countries, two-step login, default passwords, last sign-in, failed sign-ins (30 days) — and what needs action.', teams: ['IT'], globalIt: true },
 ];
 
 // One report: title, description, and a choice of Excel (dashboard + data), PDF (dashboard) or HTML (interactive).
@@ -51,7 +54,8 @@ function card(r) {
 function renderReports(u) {
   const team = u && u.team;
   const list = REPORTS.filter(r => (!r.teams || r.teams.includes(team)) && (!r.admin || (u && u.role === 'admin'))
-    && (!r.itAdmin || (team === 'IT' && u.role === 'admin')));
+    && (!r.itAdmin || (team === 'IT' && u.role === 'admin'))
+    && (!r.globalIt || (team === 'IT' && u.role === 'admin' && !String(u.country || '').trim())));
   const groups = [...new Set(list.map(r => r.group))];
   document.getElementById('report-grid').innerHTML = groups.map(g =>
     `<div class="rep-group"><div class="rep-group-title">${g}</div><div class="rep-list">${list.filter(r => r.group === g).map(card).join('')}</div></div>`).join('');

@@ -1,6 +1,18 @@
 [
   {
     "date": "2026-12-21",
+    "title": "Reports: new design, Hayat logo and new data",
+    "items": [
+      "Every report (Excel, PDF, interactive HTML) has the app's new look: the Hayat logo and app name at the top, ink on white, soft lines, the KPI Report colours, rounded bars — and 'Dashboard owner: Vietnam Ecom Team - Hayat' in the footer.",
+      "New report 'Logins & security' (global IT admins): every login with rights, two-step login, default password, last sign-in and failed sign-ins — and what needs action.",
+      "New report 'Network map': network devices and switch ports per site (used / free), the internet lines' latest check, and every change of the last 90 days.",
+      "User Inventory report: statuses as on the Users page (Confirmed Delete, Deleted Jira ticket, Deleted), a table and sheet of the account deletion steps with the Jira ticket links.",
+      "Handover & return: who recorded each signed record (IT in the app or HR through the HR link). My devices: personal-link (signed) vs shared-link answers. Leavers: HR's answers from the HR link and what IT decided.",
+      "Budget vs actual (Excel) is now also on the Reports page (IT admins)."
+    ]
+  },
+  {
+    "date": "2026-12-21",
     "title": "Backups you can check and restore",
     "items": [
       "On the server: ./restore.sh --check opens the newest nightly backup and shows it is healthy (nothing is changed) — do it once a month. ./restore.sh <file> restores a backup and keeps the current data aside first.",
