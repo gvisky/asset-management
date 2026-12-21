@@ -367,6 +367,20 @@ test('backup snapshot holds every table and row, and passes the check', async ()
   fs.rmSync(path.dirname(out), { recursive: true, force: true });
 });
 
+test('every report downloads as Excel, PDF and HTML (no server error)', async () => {
+  const src = fs.readFileSync(path.join(ROOT, 'routes', 'reports.js'), 'utf8');
+  const builtIn = [...src.slice(src.indexOf('const REPORTS = {')).matchAll(/^  async (\w+)\(req\)/gm)].map(m => m[1]);
+  const extra = Object.keys(require(path.join(ROOT, 'lib', 'report-extra.js')).extraReports);
+  const names = [...new Set([...builtIn, ...extra])];
+  assert.ok(names.length >= 20, 'reports found: ' + names.join(', '));
+  const bad = [];
+  for (const n of names) for (const ext of ['xlsx', 'pdf', 'html']) {
+    const r = await admin.get(`/api/reports/${n}.${ext}`, { timeout: 60000 });
+    if (r.status !== 200) bad.push(`${n}.${ext} → ${r.status} ${r.text.slice(0, 100)}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
 // Last: switches "two-step login required" on, then off again.
 test('two-step login required: a password alone cannot add a phone unless IT opened the set-up', async () => {
   const u = await admin.post('/api/users', { username: 'needs_mfa', password: 'mfa-pass-1', role: 'viewer' });

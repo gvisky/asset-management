@@ -83,7 +83,13 @@ const REPORTS = {
       return o;
     });
     const live = raw.filter(p => p.status !== 'deleted');
-    return { sheets: [{ name: 'Users', rows }], dashboard: D.users(live) };
+    const STATUS = { 'pending delete': 'Confirmed Delete', 'jira ticket': 'Deleted Jira ticket', 'deleted': 'Deleted' };
+    rows.forEach((o, i) => { if (o.Status !== undefined) o.Status = STATUS[raw[i].status] || raw[i].status; });
+    // Account deletion steps with their Jira ticket (status "Deleted Jira ticket" / "Deleted").
+    const steps = raw.filter(p => ['to be delete', 'pending delete', 'jira ticket', 'deleted'].includes(p.status)).map(p => ({
+      'Person': p.display_name, 'Email': p.email, 'Country': p.country, 'Step': STATUS[p.status] || p.status, 'Since (UTC)': p.status_changed_at || '',
+      'Leaving date': p.leaving_date || '', 'Jira ticket': p.jira_link || '' }));
+    return { sheets: [{ name: 'Users', rows }, { name: 'Account deletion', rows: steps }], dashboard: D.users(live, raw) };
   },
 
   async summary(req) {
