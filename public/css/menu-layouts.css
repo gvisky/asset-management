@@ -1,0 +1,126 @@
+/* Menu layouts (js/shell.js, html[data-menu]) — docs/MENU-LAYOUTS.md
+   B "float": light sidebar floating as a rounded card (forest green).
+   C "top"  : top bar with mega menu (ink + coral); on phones it falls back to the same light slide-in menu.
+   Both draw the same menu list; this file only changes how it looks. Loaded after style.css on every page. */
+
+html[data-menu] {
+  --menu-bg: #ffffff;
+  --menu-fg: #3A3F38;
+  --menu-fg-strong: #1B1F1A;
+  --menu-muted: #6A7066;
+  --menu-hover: #F1F3EE;
+  --menu-line: #E3E7DE;
+  --menu-accent: #1F5F3F;     /* selected page */
+  --menu-accent-fg: #ffffff;
+  --menu-ground: #EEF0EA;     /* page background behind the floating menu */
+  --logo-bg: #1F5F3F;
+  --logo-dot: #F2C14E;
+}
+html[data-menu="top"] {
+  --menu-accent: #1B1B3A;
+  --logo-bg: #F26B4F;
+  --logo-dot: #1B1B3A;
+  --mb-ink: #1B1B3A;
+  --mb-coral: #F26B4F;
+}
+
+/* ── Shared: the light side menu (B on desktop, both layouts on phones) ───────────────────────────────── */
+html[data-menu] .sidebar { background: var(--menu-bg); border-right: 1px solid var(--menu-line); }
+html[data-menu] .sidebar-logo { border-bottom: 1px solid var(--menu-line); }
+html[data-menu] .sidebar-logo .brand { color: var(--menu-fg-strong); }
+html[data-menu] .sidebar-logo .brand-mark { width: 32px; height: 32px; background: none; border-radius: 9px; display: block; }
+html[data-menu] .sidebar-logo .brand-mark svg { display: block; }
+html[data-menu] .sidebar-logo .brand b { font-size: 15px; letter-spacing: -.01em; }
+html[data-menu] .sidebar-logo .brand small { color: var(--menu-muted); }
+html[data-menu] .sidebar .nav-section-label { color: var(--menu-muted); display: flex; align-items: center; gap: 8px; }
+html[data-menu] .sidebar .nav-section-label::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--g, #94a3b8); flex: none; }
+html[data-menu] .sidebar .nav-link { color: var(--menu-fg); border-radius: 10px; font-weight: 500; }
+html[data-menu] .sidebar .nav-link svg { opacity: 1; color: var(--menu-muted); }
+html[data-menu] .sidebar .nav-link:hover { background: var(--menu-hover); color: var(--menu-fg-strong); }
+html[data-menu] .sidebar .nav-link:hover svg { color: var(--menu-fg-strong); }
+html[data-menu] .sidebar .nav-link.active { background: var(--menu-accent); color: var(--menu-accent-fg); box-shadow: none; font-weight: 600; }
+html[data-menu] .sidebar .nav-link.active svg { color: var(--menu-accent-fg); }
+html[data-menu] .sidebar .nav-link .nav-cnt { background: #FCE8D8; color: #9A3412; }
+html[data-menu] .sidebar .nav-link.active .nav-cnt { background: rgba(255,255,255,.22); color: #fff; }
+html[data-menu] .sb-pin { color: var(--menu-muted); }
+html[data-menu] .sb-pin:hover { background: var(--menu-hover); color: var(--menu-fg-strong); }
+html[data-menu] .sidebar::-webkit-scrollbar-thumb { background: #D5DACE; }
+
+/* ── B: floating light sidebar (desktop) ───────────────────────────────────────────────────────────────── */
+@media (min-width: 769px) {
+  html[data-menu="float"] body { background: var(--menu-ground); }
+  html[data-menu="float"] .sidebar {
+    top: 12px; left: 12px; height: calc(100vh - 24px); height: calc(100dvh - 24px);
+    border: 1px solid var(--menu-line); border-radius: 20px;
+    box-shadow: 0 1px 2px rgba(27,31,26,.05), 0 10px 28px rgba(27,31,26,.07);
+  }
+  html[data-menu="float"] .main-wrap { margin-left: calc(var(--sidebar-w) + 24px + env(safe-area-inset-left)); }
+  html[data-menu="float"] .topbar { background: var(--menu-ground); border-bottom-color: transparent; }
+  html[data-menu="float"] .sidebar-logo { border-bottom: 0; }
+  html[data-menu="float"].sb-mini .sidebar .nav-section-label { border-top-color: var(--menu-line); }
+  html[data-menu="float"].sb-mini .sidebar .nav-section-label::before { display: none; }
+  html[data-menu="float"].sb-mini .sidebar:hover { box-shadow: 0 18px 48px rgba(27,31,26,.18); }
+  html[data-menu="float"].sb-mini .sidebar:hover .nav-section-label::before { display: block; }
+}
+
+/* ── C: top bar + mega menu (desktop) ─────────────────────────────────────────────────────────────────── */
+.megabar { display: none; }
+@media (min-width: 769px) {
+  html[data-menu="top"] .sidebar { display: none; }
+  html[data-menu="top"] .main-wrap { margin-left: 0; }
+  html[data-menu="top"] .sb-pin { display: none; }
+  html[data-menu="top"] .megabar {
+    display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 60;
+    height: 60px; padding: 0 24px; background: var(--mb-ink); color: #fff;
+  }
+  html[data-menu="top"].has-megabar .topbar { top: 60px; }
+  .mb-brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; margin-right: 18px; flex: none; }
+  .mb-brand b { display: block; font-size: 15px; line-height: 1.1; letter-spacing: -.01em; }
+  .mb-brand small { display: block; font-size: 11px; color: rgba(255,255,255,.62); margin-top: 2px; }
+  .mb-tabs { display: flex; align-items: stretch; height: 100%; overflow-x: auto; scrollbar-width: none; }
+  .mb-tab {
+    display: inline-flex; align-items: center; gap: 6px; height: 60px; padding: 0 13px; box-sizing: border-box;
+    border: 0; border-bottom: 3px solid transparent; border-top: 3px solid transparent; background: none;
+    color: rgba(255,255,255,.80); font: 500 14px var(--font-sans, inherit); white-space: nowrap; cursor: pointer; text-decoration: none;
+  }
+  .mb-tab:hover { color: #fff; }
+  .mb-tab.on { color: #fff; font-weight: 600; border-bottom-color: var(--mb-coral); }
+  .mb-tab[aria-expanded="true"] { color: #fff; background: rgba(255,255,255,.06); }
+  .mb-tab:focus-visible { outline: 2px solid var(--mb-coral); outline-offset: -4px; }
+  .mb-cnt { margin-left: 6px; background: var(--mb-coral); color: var(--mb-ink); border-radius: 9px; font-size: 11px; font-weight: 700; padding: 0 7px; line-height: 18px; }
+  .mb-panel {
+    position: absolute; top: 64px; left: 16px; width: min(780px, calc(100vw - 48px)); z-index: 1700;
+    background: #fff; color: #1B1B3A; border-radius: 18px; padding: 16px 18px 18px;
+    box-shadow: 0 18px 48px rgba(27,27,58,.20), 0 2px 6px rgba(27,27,58,.08);
+  }
+  .mb-panel[hidden] { display: none; }
+  .mb-ph { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5E5E78; padding: 2px 8px 10px; }
+  .mb-ph small { font-weight: 500; letter-spacing: 0; text-transform: none; margin-left: auto; }
+  .mb-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--g); }
+  .mb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .mb-item { display: flex; gap: 12px; padding: 11px 12px; border-radius: 12px; text-decoration: none; color: #1B1B3A; }
+  .mb-item:hover, .mb-item:focus-visible { background: #FFF3EF; outline: none; }
+  .mb-item.on { background: #FFF3EF; box-shadow: inset 0 0 0 1px #F7C9BC; }
+  .mb-item b { display: block; font-size: 14px; font-weight: 600; }
+  .mb-item small { display: block; font-size: 12.5px; color: #5E5E78; line-height: 1.4; margin-top: 1px; }
+  .mb-ic { width: 36px; height: 36px; flex: none; border-radius: 10px; background: #FFE7E0; color: #C2412A; display: grid; place-items: center; }
+  .mb-ic svg { width: 18px; height: 18px; }
+}
+@media (min-width: 769px) and (max-width: 1100px) {
+  .mb-brand span { display: none; }
+  .mb-tab { padding: 0 9px; font-size: 13px; }
+}
+
+/* ── Phones: the top layout uses the light slide-in menu ─────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  html[data-menu] .bb a.on { color: var(--menu-accent); }
+}
+
+@media print {
+  .megabar { display: none !important; }
+  html[data-menu="float"] body { background: #fff; }
+}
+
+/* Brand line in the side menu: one line, small */
+html[data-menu] .sidebar-logo .brand small { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-menu] .sidebar-logo .brand > span:last-child { min-width: 0; }
