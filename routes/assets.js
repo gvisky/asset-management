@@ -509,7 +509,7 @@ router.post('/:id/unlock', requireITAdmin, wrap(async (req, res) => {
 // ── GET /api/assets/:id/delivery-form — export the signed Delivery-Acceptance
 // form (.xlsx) pre-filled with this asset, for printing & user signature. ─────
 router.get('/:id/delivery-form', wrap(async (req, res) => {
-  const a = await get('SELECT * FROM assets WHERE id = ?', [req.params.id]);
+  const a = await get('SELECT * FROM assets WHERE id = ? AND deleted_at IS NULL', [req.params.id]);
   if (!a) return res.status(404).json({ error: 'Asset not found' });
   if (!inScope(req, a.country)) return res.status(403).json({ error: 'Not in your region' });
 
@@ -575,7 +575,8 @@ router.post('/', requireRole('admin', 'editor'), wrap(async (req, res) => {
   // Record creation in the history log so the new asset shows up as a pending SAP update.
   const ts = new Date().toISOString().slice(0, 16).replace('T', ' ');
   const createLine = `${ts} UTC: created by ${req.user.username}`;
-  const hist = history_usage ? `${history_usage}\n${createLine}` : createLine;
+  // Typed history lines are only taken from the history owner (as on edit); everyone else starts with "created by".
+  const hist = history_usage && req.user.username === HISTORY_OWNER ? `${history_usage}\n${createLine}` : createLine;
 
   const result = await run(`
     INSERT INTO assets

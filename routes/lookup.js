@@ -10,6 +10,7 @@ const router = express.Router();
 const { get, all } = require('../db/database');
 const { requireAuth } = require('../middleware/auth');
 const { countrySql, inScope } = require('../lib/scope');
+const { siteInScope } = require('../lib/net-scope');
 
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 router.use(requireAuth);
@@ -57,13 +58,13 @@ router.get('/search', wrap(async (req, res) => {
     const ncols = ['hostname', 'alias', 'mgmt_ip', 'ips', 'serial', 'model', 'location'];
     const net = await all(`SELECT id, site, hostname, alias, role, model, mgmt_ip, serial, mac, location, state FROM net_devices
       WHERE ${L(ncols)}${macQ.length >= 4 ? ` OR REPLACE(REPLACE(REPLACE(LOWER(COALESCE(mac, '')), ':', ''), '-', ''), '.', '') LIKE ?` : ''} ORDER BY hostname LIMIT ${LIMIT + 1}`,
-      [...P(ncols.length), ...(macQ.length >= 4 ? [`%${macQ}%`] : [])]);
+      [...P(ncols.length), ...(macQ.length >= 4 ? [`%${macQ}%`] : [])]).then(r => r.filter(n => siteInScope(req, n.site)));
     groups.push({ key: 'net', label: 'Network devices', more: net.length > LIMIT, items: net.slice(0, LIMIT).map(n => ({
       id: n.id, title: n.hostname + (n.state === 'retired' ? ' (retired)' : ''), sub: [n.role, n.model, n.mgmt_ip, n.mac && 'MAC ' + n.mac, n.location, n.site].filter(Boolean).join(' · '),
       url: `/network-map.html?host=${encodeURIComponent(n.hostname)}` })) });
 
-    const ports = await all(`SELECT p.port, p.peer_host, p.peer_port, p.note, p.vlan, d.hostname FROM net_ports p JOIN net_devices d ON d.id = p.device_id
-      WHERE ${L(['p.peer_host', 'p.note', 'p.patch'])} ORDER BY d.hostname, p.sort LIMIT ${LIMIT + 1}`, P(3));
+    const ports = (await all(`SELECT p.port, p.peer_host, p.peer_port, p.note, p.vlan, d.hostname, d.site FROM net_ports p JOIN net_devices d ON d.id = p.device_id
+      WHERE ${L(['p.peer_host', 'p.note', 'p.patch'])} ORDER BY d.hostname, p.sort LIMIT ${LIMIT + 1}`, P(3))).filter(p => siteInScope(req, p.site));
     groups.push({ key: 'ports', label: 'Switch ports', more: ports.length > LIMIT, items: ports.slice(0, LIMIT).map(p => ({
       title: `${p.hostname} ${p.port}`, sub: [p.peer_host && `→ ${p.peer_host}${p.peer_port ? ' ' + p.peer_port : ''}`, p.vlan && 'VLAN ' + p.vlan, p.note].filter(Boolean).join(' · '),
       url: `/network-map.html?host=${encodeURIComponent(p.hostname)}` })) });

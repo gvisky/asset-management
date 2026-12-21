@@ -224,7 +224,7 @@ async function otAttention(req) {
 }
 
 router.get('/:id', wrap(async (req, res) => {
-  const row = await get('SELECT * FROM servers WHERE id = ?', [req.params.id]);
+  const row = await get('SELECT * FROM servers WHERE id = ? AND deleted_at IS NULL', [req.params.id]);   // deleted: Recycle Bin only
   if (!row || (isOT(req) && row.it_ot !== 'OT') || netHidden(req, row)) return res.status(404).json({ error: 'Server not found' });
   if (!inScope(req, row.country)) return res.status(403).json({ error: 'Not in your region' });
   res.json(row);
@@ -249,6 +249,7 @@ router.post('/ot-import', requireITAdmin, wrap(async (req, res) => {
   if (error) return res.status(400).json({ error });
   const sites = await all('SELECT site, COUNT(*) AS n FROM net_devices GROUP BY site ORDER BY n DESC');
   const site = String(b.site || (sites[0] && sites[0].site) || '').slice(0, 80);
+  if (!require('../lib/net-scope').siteInScope(req, site)) return res.status(403).json({ error: 'Not in your region' });
   const devices = await all('SELECT * FROM net_devices WHERE site = ?', [site]);
   const ports = await all('SELECT p.*, d.hostname FROM net_ports p JOIN net_devices d ON d.id = p.device_id WHERE d.site = ?', [site]);
   const servers = await all('SELECT * FROM servers WHERE deleted_at IS NULL');
@@ -307,6 +308,7 @@ router.post('/cctv-import', requireITAdmin, wrap(async (req, res) => {
   if (error) return res.status(400).json({ error });
   const sites = await all('SELECT site, COUNT(*) AS n FROM net_devices GROUP BY site ORDER BY n DESC');
   const site = String(b.site || (sites[0] && sites[0].site) || '').slice(0, 80);
+  if (!require('../lib/net-scope').siteInScope(req, site)) return res.status(403).json({ error: 'Not in your region' });
   const devices = await all('SELECT * FROM net_devices WHERE site = ?', [site]);
   const servers = await all('SELECT * FROM servers WHERE deleted_at IS NULL');
   // The OT report's other sheets (CAMERA LIST areas, SWITCH LIST, SERVER DETAIL) — lib/cctv-report.js.
@@ -409,6 +411,8 @@ router.post('/photos', requireITAdmin, wrap(async (req, res) => {
   for (const it of items) {
     const id = Number(it.server_id), mime = String(it.mime || ''), b64 = String(it.b64 || '');
     if (!id || !/^image\/(jpeg|png|webp)$/.test(mime) || !b64 || b64.length > 400 * 1024) continue;
+    const srv = await get('SELECT country FROM servers WHERE id = ? AND deleted_at IS NULL', [id]);
+    if (!srv || !inScope(req, srv.country)) continue;   // only records of your countries
     stmts.push({ sql: `INSERT INTO server_photos (server_id, mime, data_b64, size, source, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(server_id) DO UPDATE SET mime = excluded.mime, data_b64 = excluded.data_b64, size = excluded.size, source = excluded.source, uploaded_by = excluded.uploaded_by, uploaded_at = datetime('now')`,
       args: [id, mime, b64, Math.round(b64.length * 0.75), String(req.body.source || '').slice(0, 40), req.user.username] });
@@ -436,6 +440,7 @@ router.post('/port-links', wrap(async (req, res) => {
   const b = req.body || {};
   const sites = await all('SELECT site, COUNT(*) AS n FROM net_devices GROUP BY site ORDER BY n DESC');
   const site = String(b.site || (sites[0] && sites[0].site) || '').slice(0, 80);
+  if (!require('../lib/net-scope').siteInScope(req, site)) return res.status(403).json({ error: 'Not in your region' });
   const ot = isOT(req);
   const allDevices = await all('SELECT * FROM net_devices WHERE site = ?', [site]);
   let ports = await all('SELECT p.* FROM net_ports p JOIN net_devices d ON d.id = p.device_id WHERE d.site = ?', [site]);
@@ -485,6 +490,7 @@ router.post('/camera-switches', wrap(router.cameraSwitches = async (req, res) =>
   const b = req.body || {}, ot = isOT(req);
   const sites = await all('SELECT site, COUNT(*) AS n FROM net_devices GROUP BY site ORDER BY n DESC');
   const site = String(b.site || (sites[0] && sites[0].site) || '').slice(0, 80);
+  if (!require('../lib/net-scope').siteInScope(req, site)) return res.status(403).json({ error: 'Not in your region' });
   let devices = await all('SELECT * FROM net_devices WHERE site = ?', [site]);
   if (ot) { const NM = require('./netmap'); devices = devices.filter(d => d.state !== 'retired' && NM.otOn(d)); }
   const cf = countryFilter(req);
@@ -520,6 +526,7 @@ router.post('/mac-ports', wrap(async (req, res) => {
   if (!blocks.length) return res.status(400).json({ error: 'No MAC address lines found — paste the output of "show mac address-table" (with the switch prompt line, e.g. K2_CCTV_01#show mac address-table).' });
   const sites = await all('SELECT site, COUNT(*) AS n FROM net_devices GROUP BY site ORDER BY n DESC');
   const site = String(b.site || (sites[0] && sites[0].site) || '').slice(0, 80);
+  if (!require('../lib/net-scope').siteInScope(req, site)) return res.status(403).json({ error: 'Not in your region' });
   const ot = isOT(req), NM = require('./netmap');
   let devices = await all('SELECT * FROM net_devices WHERE site = ?', [site]);
   if (ot) devices = devices.filter(d => d.state !== 'retired' && NM.otOn(d));
@@ -570,7 +577,9 @@ router.post('/', requireRole('admin', 'editor'), wrap(async (req, res) => {
   if (!v.status) v.status = 'Active';
   const finalCountry = resolveCountry(req, req.body.country);
   const ts0 = new Date().toISOString().slice(0, 16).replace('T', ' ');
-  const history_usage = req.body.history_usage || `${ts0} UTC: created by ${req.user.username}${isOT(req) ? ' (OT team)' : isNET(req) ? ' (Network team)' : ''}`;
+  // A new record starts with "created by" — typed history lines are only taken from the history owner (as on edit).
+  const createdLine = `${ts0} UTC: created by ${req.user.username}${isOT(req) ? ' (OT team)' : isNET(req) ? ' (Network team)' : ''}`;
+  const history_usage = req.user.username === (process.env.HISTORY_OWNER || 'viet') && req.body.history_usage ? `${req.body.history_usage}\n${createdLine}` : createdLine;
 
   const cols = ['country', ...FIELDS, 'history_usage'];
   const vals = [finalCountry, ...FIELDS.map(f => v[f]), history_usage];

@@ -72,6 +72,8 @@ const REPORTS = {
   // Full User Inventory — keyed by ID so it can be edited and re-uploaded
   // (POST /api/personnel/import-sync) to sync the personnel database.
   async users(req) {
+    // Same rule as the User Inventory page / API: HR and IT members only (names, emails, employee IDs).
+    if (!isTeam(req, 'IT', 'HR')) throw new Forbidden('The User Inventory report is for HR and IT members only');
     const sc = scoped(req);
     const raw = await all(
       `SELECT * FROM personnel WHERE 1=1${sc.clause} ORDER BY country, display_name COLLATE NOCASE`, sc.params);
@@ -104,6 +106,7 @@ const REPORTS = {
   },
 
   async offboarding(req) {
+    if (!isTeam(req, 'IT', 'HR')) throw new Forbidden('The offboarding report is for HR and IT members only');
     const cond = ["p.leaving_date <> ''", 'a.deleted_at IS NULL'];
     const params = [];
     for (const col of ['p.country', 'a.country']) {

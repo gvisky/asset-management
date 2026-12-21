@@ -1,6 +1,17 @@
 [
   {
     "date": "2026-12-21",
+    "title": "Country rights checked everywhere",
+    "items": [
+      "Users limited to some countries now see and change only those countries in every module: HR links, Budget, SAP mapping, Network map, OT activity, repair history and server pictures.",
+      "SAP mapping: uploading a file replaces only the SAP rows of your countries — the other countries' rows stay.",
+      "The User Inventory and offboarding reports are for HR and IT members only (like the User Inventory page).",
+      "Intune / Entra / Azure imports (they cover every country) are for global IT admins only.",
+      "Licence keys are shown to admins and editors only. Deleted servers are only in the Recycle bin. New records start with 'created by' — history lines cannot be typed in when adding."
+    ]
+  },
+  {
+    "date": "2026-12-21",
     "title": "Company logo",
     "items": [
       "The app now uses the Hayat company logo: the globe mark in the menu (side menu and top bar), the browser tab icon, the HR and My devices pages, and the full HAYAT logo on the sign-in page."

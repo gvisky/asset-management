@@ -19,7 +19,10 @@ const { macNorm, str, portSort, desc, FIELDS, normSn, parseLoc, placeDevices, mo
 const CL = require('../lib/changelog');   // write-once change log (audit_log)
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 router.use(requireAuth);
-router.use((req, res, next) => (req.user && ((req.user.asset_access !== 0 && req.user.role === 'admin') || req.user.net_admin) ? next() : res.status(403).json({ error: 'Admins only' })));
+// IT admins and network admins only (it also writes Server Inventory / VM records), and only for sites of their countries.
+const { isITAdmin } = require('../middleware/auth');
+router.use((req, res, next) => (req.user && ((req.user.asset_access !== 0 && isITAdmin(req.user)) || req.user.net_admin) ? next() : res.status(403).json({ error: 'IT admins and network admins only' })));
+router.use(require('../lib/net-scope').netScope);
 
 // ── Names ────────────────────────────────────────────────────────────────────
 const U = (s) => String(s == null ? '' : s).trim().toUpperCase();

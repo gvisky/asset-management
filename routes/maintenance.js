@@ -134,6 +134,10 @@ router.get('/', wrap(async (req, res) => {
 // ── GET /api/maintenance/by/:type/:id — history for one asset/server ──────────
 router.get('/by/:type/:id', wrap(async (req, res) => {
   const type = KINDS.includes(req.params.type) ? req.params.type : 'asset';
+  // Only for a record of your countries.
+  const rec = await get(`SELECT country FROM ${type === 'server' ? 'servers' : 'assets'} WHERE id = ?`, [req.params.id]);
+  if (!rec) return res.status(404).json({ error: 'Not found' });
+  if (!inScope(req, rec.country)) return res.status(403).json({ error: 'Not in your region' });
   const rows = await all(
     'SELECT * FROM maintenance_log WHERE asset_type = ? AND asset_id = ? ORDER BY reported_at DESC',
     [type, req.params.id]);

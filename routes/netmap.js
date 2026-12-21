@@ -28,6 +28,9 @@ const isOT = (req) => !!req.user && req.user.team === 'OT';
 // Network team: the whole map (IT + OT); NET editors change ports, a network admin (net_admin) also imports / deletes.
 const isNET = (req) => !!req.user && req.user.team === 'NET';
 router.use((req, res, next) => (req.user && (req.user.asset_access !== 0 || isOT(req) || isNET(req)) ? next() : res.status(403).json({ error: 'No access' })));
+// Country scope: users limited to some countries read and change only sites of those countries (lib/net-scope.js).
+const { netScope, siteInScope } = require('../lib/net-scope');
+router.use(netScope);
 const canEdit = (req) => ['admin', 'editor'].includes(req.user.role) && !isOT(req);
 const isAdmin = (req) => (req.user.role === 'admin' || !!req.user.net_admin) && !isOT(req);
 // OT view: the Kabin switches (IT-KABIN, HARICI KABIN, CCTV …, card readers) and everything cabled to them. A device's "ot"
@@ -125,7 +128,7 @@ async function records(req, otOnly) {
   return all(`SELECT id, hostname, category, switch_port, it_ot FROM servers WHERE deleted_at IS NULL AND (COALESCE(switch_port, '') <> '' OR category LIKE '%camera%')${otOnly || isOT(req) ? " AND it_ot = 'OT'" : ''}`);
 }
 router.get('/', wrap(async (req, res) => {
-  const sites = (await all('SELECT site, COUNT(*) AS n FROM net_devices GROUP BY site ORDER BY site')).map(r => ({ site: r.site, devices: r.n }));
+  const sites = (await all('SELECT site, COUNT(*) AS n FROM net_devices GROUP BY site ORDER BY site')).filter(r => siteInScope(req, r.site)).map(r => ({ site: r.site, devices: r.n }));
   const site = req.query.site != null ? str(req.query.site, 80) : (sites[0] ? sites[0].site : '');
   let devices = await all('SELECT * FROM net_devices WHERE site = ? ORDER BY hostname', [site]);
   let ports = devices.length ? await all(`SELECT p.* FROM net_ports p JOIN net_devices d ON d.id = p.device_id WHERE d.site = ? ORDER BY p.device_id, p.sort, p.port`, [site]) : [];

@@ -313,7 +313,7 @@ pub.post('/confirm', wrap(async (req, res) => {
 //   GET /api/confirm-forms/:linkId/delivery.xlsx   the company Excel form, filled + signed
 const forms = express.Router();
 forms.use(requireAuth);
-forms.use((req, res, next) => (req.user && ['admin', 'editor'].includes(req.user.role) ? next() : res.status(403).json({ error: 'Admins and editors only' })));
+forms.use((req, res, next) => (req.user && ['admin', 'editor'].includes(req.user.role) && req.user.asset_access !== 0 ? next() : res.status(403).json({ error: 'Admins and editors with Asset Inventory access only' })));
 const dmy = (d) => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; };
 async function formsData(req, res, linkId) {
   const l = await get('SELECT * FROM confirm_links WHERE id = ? AND confirmed_at IS NOT NULL', [linkId]);

@@ -280,7 +280,7 @@ router.get('/meta', wrap(async (req, res) => {
 // people by email, keeping HR/IT workflow fields and rows they have edited.
 router.post('/import', wrap(async (req, res) => {
   if (process.env.IMPORTS_ENABLED !== '1') return res.status(403).json({ error: 'Imports are turned off for now.' });
-  if (!isITAdmin(req.user)) return res.status(403).json({ error: 'Only an IT admin can upload' });
+  if (!isITAdmin(req.user) || scopeList(req)) return res.status(403).json({ error: 'Only a global IT admin can upload (the file covers every country)' });
   const csv = req.body && req.body.csv;
   if (!csv || typeof csv !== 'string') return res.status(400).json({ error: 'No CSV content received' });
   let rows;

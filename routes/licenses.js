@@ -14,6 +14,7 @@ router.use((req, res, next) => {
   if (req.user && req.user.asset_access === 0) return res.status(403).json({ error: 'No access' });
   next();
 });
+const canSeeKey = (req) => ['admin', 'editor'].includes(req.user && req.user.role);
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
 // Visibility: scoped users see Global + their own country; globals see all
@@ -46,7 +47,8 @@ router.get('/', wrap(async (req, res) => {
   const rows = await all(
     `SELECT l.*, ${SEATS} AS seats_used, ${USERS} AS current_users FROM licenses l ${where} ORDER BY l.name COLLATE NOCASE`,
     vf.params);
-  res.json(rows.map(r => ({ ...r, seats_used: Number(r.seats_used), current_users: r.current_users || '' })));
+  // Licence keys only for admins and editors (viewers see the licence, not the key).
+  res.json(rows.map(r => ({ ...r, license_key: canSeeKey(req) ? r.license_key : (r.license_key ? '••••••' : ''), seats_used: Number(r.seats_used), current_users: r.current_users || '' })));
 }));
 
 // ── GET /api/licenses/stats — dashboard metrics ───────────────────────────────
@@ -70,7 +72,7 @@ router.get('/:id', wrap(async (req, res) => {
   const assignments = await all(
     'SELECT * FROM license_assignments WHERE license_id = ? AND released_at IS NULL ORDER BY assigned_at DESC',
     [req.params.id]);
-  res.json({ ...lic, seats_used: Number(lic.seats_used), assignments });
+  res.json({ ...lic, license_key: canSeeKey(req) ? lic.license_key : (lic.license_key ? '••••••' : ''), seats_used: Number(lic.seats_used), assignments });
 }));
 
 // Resolve the country to store, honouring scope. Scoped users always store
