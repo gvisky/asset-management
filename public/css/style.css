@@ -534,7 +534,7 @@ select.filter-select {
 .bar-item { display: flex; flex-direction: column; gap: 4px; }
 .bar-label { display: flex; justify-content: space-between; font-size: 12.5px; }
 .bar-track { background: #f3f1ea; border-radius: 4px; height: 8px; }
-.bar-fill  { height: 8px; border-radius: 4px; background: var(--brand); transition: width .4s; }
+.bar-fill  { height: var(--cfx-bar); border-radius: 4px; background: var(--brand); transition: width .4s; }
 
 /* ── Toast ─────────────────────────────────────────────────────────────── */
 .toast-container {
@@ -2300,16 +2300,18 @@ select.filter-select:focus, select.form-control:focus { outline: 2px solid var(-
    Turned off for people who ask for less motion, and when printing. */
 @keyframes cfx-grow-x { from { transform: scaleX(0); } }
 @keyframes cfx-grow-y { from { transform: scaleY(0); } }
-@keyframes cfx-reveal { from { clip-path: inset(0 100% 0 0 round 99px); } to { clip-path: inset(0 0 0 0 round 99px); } }
+@keyframes cfx-reveal { from { clip-path: inset(0 100% 0 0 round 6px); } to { clip-path: inset(0 0 0 0 round 6px); } }
 @keyframes cfx-draw { from { stroke-dashoffset: 2400; } to { stroke-dashoffset: 0; } }
 @keyframes cfx-pop { from { opacity: 0; transform: scale(.4); } }
 @keyframes cfx-fade { from { opacity: 0; } }
-:root { --cfx-ease: cubic-bezier(.22, 1, .36, 1); --cfx-shine: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,0) 70%); }
+:root { --cfx-ease: cubic-bezier(.22, 1, .36, 1); --cfx-shine: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,0) 70%);
+  --cfx-bar: 16px; --cfx-radius: 6px; }   /* ONE bar thickness and corner for every chart (HTML and SVG) */
+.breakdown-table th.mix-col { width: 46%; }
 
 /* Single-value bars (Needs attention, Devices, Maintenance, Users, Licences, Monitoring …) */
-.cs-track { height: 12px; background: #f1efe8; border-radius: 99px; overflow: hidden; }
+.cs-track { height: var(--cfx-bar); background: #f1efe8; border-radius: var(--cfx-radius); overflow: hidden; }
 .cs-bar, .bar-fill, .hl-bar > i {
-  border-radius: 99px; background-image: var(--cfx-shine); transform-origin: left center;
+  border-radius: var(--cfx-radius); background-image: var(--cfx-shine); transform-origin: left center;
   animation: cfx-grow-x .9s var(--cfx-ease) both; transition: filter .15s, box-shadow .15s;
 }
 .cs-bar { box-shadow: inset 0 -1px 0 rgba(0,0,0,.08); }
@@ -2317,8 +2319,9 @@ select.filter-select:focus, select.form-control:focus { outline: 2px solid var(-
 .cs-val { transition: color .15s; } .cs-row:hover .cs-val { color: var(--brand); }
 
 /* Stacked bars (Status mix, usage, OT reports, KPI mix): the whole bar is revealed left → right */
-.sbar, .us-bar, .otr-bar, .k-mix { border-radius: 99px; overflow: hidden; animation: cfx-reveal 1s var(--cfx-ease) both; }
-.sbar { gap: 0; height: 10px; background: #f1efe8; }
+.sbar, .us-bar, .otr-bar, .k-mix { border-radius: var(--cfx-radius); overflow: hidden; animation: cfx-reveal 1s var(--cfx-ease) both; }
+.sbar, .us-bar, .otr-bar { height: var(--cfx-bar); }
+.sbar { gap: 0; background: #f1efe8; }
 .sbar span, .us-bar i, .otr-bar i, .k-mix i { background-image: var(--cfx-shine); box-shadow: inset -1px 0 0 rgba(255,255,255,.65); transition: filter .15s; }
 .sbar span:first-child, .sbar span:last-child, .sbar span:only-child { border-radius: 0; }
 .sbar span:hover, .us-bar i:hover, .otr-bar i:hover { filter: brightness(1.15) saturate(1.15); }
@@ -2336,7 +2339,7 @@ tr:hover .sbar { box-shadow: 0 1px 6px rgba(15,23,42,.12); }
 /* SVG charts (Overview KPI summary, KPI Report, Budget): rounded columns growing from the baseline,
    horizontal bars from the left, lines drawn in, points popping in; soft grid; hover lift */
 .kr-chart svg rect:not([fill="transparent"]), #month-chart svg rect {
-  rx: 5px; transform-box: fill-box; transform-origin: center bottom;
+  rx: var(--cfx-radius); transform-box: fill-box; transform-origin: center bottom;
   animation: cfx-grow-y .9s var(--cfx-ease) both; transition: filter .15s, opacity .15s;
 }
 .kr-chart svg.cfx-h rect:not([fill="transparent"]) { transform-origin: left center; animation-name: cfx-grow-x; }
