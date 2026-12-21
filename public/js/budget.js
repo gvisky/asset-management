@@ -240,6 +240,7 @@ function renderMonthly(items, a, b) {
     + row('Cumulative budget', cum(T.B), { cum: true }) + row('Cumulative A+F', cum(T.AF), { cum: true, fc: true });
   document.getElementById('month-table').innerHTML = head + '<tbody>' + body + '</tbody>';
   document.getElementById('month-chart').innerHTML = barChart(T.B, hasA ? T.AF : null, am);
+  if (window.chartShine) window.chartShine(document.querySelector('#month-chart svg'), 'v');
 }
 function barChart(B, AF, am) {
   const W = 900, H = 230, padL = 64, padB = 34, padT = 10, padR = 10;

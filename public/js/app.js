@@ -498,3 +498,28 @@ async function mergeAssets(deviceId, otherId, after) {
     document.addEventListener('click', () => document.querySelectorAll('.tb-dd.open').forEach(x => x.classList.remove('open')));
   });
 })();
+
+// Chart effects: give the bars of an SVG chart a soft gradient (lighter at the top — or at the left for horizontal
+// bars — full colour at the base). Same colours as before; look in css/style.css "Chart effects". dir: 'v' | 'h'.
+window.chartShine = function (svg, dir = 'v') {
+  if (!svg || !svg.querySelectorAll) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  let defs = svg.querySelector('defs'); if (!defs) { defs = document.createElementNS(NS, 'defs'); svg.insertBefore(defs, svg.firstChild); }
+  const uid = svg.dataset.cfx || (svg.dataset.cfx = String(window.__cfxN = (window.__cfxN || 0) + 1));   // ids unique per chart
+  const light = (hex, k) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * k)); return `rgb(${c.join(',')})`; };
+  svg.querySelectorAll('rect[fill^="#"]').forEach((r) => {
+    let hex = r.getAttribute('fill');
+    if (hex.length === 4) hex = '#' + [...hex.slice(1)].map(ch => ch + ch).join('');
+    if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
+    const id = `cfx${uid}-${dir}-${hex.slice(1)}`;
+    if (!svg.querySelector('#' + id)) {
+      const g = document.createElementNS(NS, 'linearGradient');
+      g.setAttribute('id', id);
+      if (dir === 'h') { g.setAttribute('x1', '0'); g.setAttribute('x2', '1'); g.setAttribute('y1', '0'); g.setAttribute('y2', '0'); }
+      else { g.setAttribute('x1', '0'); g.setAttribute('x2', '0'); g.setAttribute('y1', '0'); g.setAttribute('y2', '1'); }
+      g.innerHTML = `<stop offset="0" stop-color="${light(hex, .35)}"/><stop offset="1" stop-color="${hex}"/>`;
+      defs.appendChild(g);
+    }
+    r.setAttribute('fill', `url(#${id})`);
+  });
+};
