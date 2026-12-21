@@ -140,7 +140,7 @@ docker compose logs --tail=20 app                             # must say "Using 
 ```
 Do this in a quiet moment (changes made between the copy and the restart would stay in Turso only).
 **Keep the Turso database — do not delete it.** It stays as a backup copy (the snapshot script only reads from it).
-Never run `db/restore.js` with the Turso settings — it overwrites tables. The server's own nightly backups (step 7) are separate files.
+The server's own nightly backups (step 7) are separate files.
 
 ## 7. Nightly backups
 
@@ -153,11 +153,13 @@ Each night: a full copy of every table → `deploy/backups/assets-DATE.db.gz` (k
 `BACKUP_KEEP_DAYS`). For an off-site copy install `rclone`, configure a remote (B2, OneDrive,
 company storage) and set `BACKUP_RCLONE_REMOTE` in `.env`.
 
-**Test a restore once a month** — a backup you never restored isn't a backup:
+**Check a backup once a month** — a backup you never checked isn't a backup:
 ```bash
-gunzip -k backups/assets-<date>.db.gz
-docker run --rm -v "$PWD/backups:/b" -e DB_PATH=/b/assets-<date>.db asset-management:latest \
-  node -e "require('./db/database').init().then(async()=>{const d=require('./db/database');console.log(await d.get('select count(*) n from assets'));process.exit(0)})"
+./restore.sh --check          # opens the newest snapshot, checks it is healthy and shows what it holds — changes nothing
+```
+**Restore** (only when the live data is lost or broken — see `DISASTER-RECOVERY.md`):
+```bash
+./restore.sh backups/assets-<date>.db.gz   # asks you to type RESTORE; keeps the current database in backups/before-restore/
 ```
 
 ## Updating later

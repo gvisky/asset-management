@@ -1,80 +1,90 @@
-# Disaster Recovery — Hayat Communication Tools
+# Disaster Recovery — Hayat IT Hub
 
-Keep this file handy. It explains how to recover if something breaks.
+Keep this file handy. It explains where everything is and how to get the app back if something breaks.
+(Updated Dec 2026 for the server set-up. The old Render / Turso steps are gone.)
 
 ## Where everything lives
 | Piece | Location | Source of truth? |
 |-------|----------|------------------|
-| **Code** | GitHub: `github.com/gvisky/asset-management` | ✅ yes |
-| **App host** | Render → `https://asset-management-b5qd.onrender.com` | replaceable |
-| **Live data** | Turso cloud database (`libsql://assets-gvisky…turso.io`) | ✅ yes |
-| **Backups** | `backups/*.json` on the PC (run `npm run backup`) | recovery copy |
+| **Code** | GitHub: `github.com/gvisky/asset-management` (branch `main`) | ✅ yes |
+| **App** | Ubuntu server **svrweb02** (factory), Docker Compose in `/DATA/asset-management/deploy` | replaceable |
+| **Live data** | One SQLite file on svrweb02: `/DATA/asset-management/deploy/data/assets.db` | ✅ yes |
+| **Backups** | Nightly full snapshot: `/DATA/asset-management/deploy/backups/assets-<date>.db.gz` (kept 30 days) — plus an off-site copy if `BACKUP_RCLONE_REMOTE` is set | recovery copy |
+| **Settings & secrets** | `deploy/.env` and `deploy/collector/config.json` on svrweb02 (never in GitHub) | ✅ keep a copy |
+| **Web address** | `asset.hayat.io.vn` → Cloudflare Tunnel → svrweb02 | replaceable |
 
-> The PC is **not** a source of truth — code is on GitHub, data is in Turso.
-> Losing the PC loses nothing important.
+Everything the app knows (assets, people, users, signed PDFs, videos, budget, network map, audit log) is in the one
+database file. The code is on GitHub. So: **keep the backups safe and keep a copy of `deploy/.env`** and nothing is lost.
 
-## Credentials you need to recover (keep them somewhere safe)
+## Credentials to keep somewhere safe (e.g. the company password manager)
 - GitHub login (for the code)
-- Turso: **Database URL** + **Auth Token** (Turso dashboard → your DB → tokens)
-- Render login (or whichever host you use)
-- The 4 env vars the app needs: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ADMIN_PASS`, `NODE_ENV=production`
+- svrweb02 SSH login (sudo)
+- Cloudflare login (the tunnel for `asset.hayat.io.vn`)
+- A copy of `deploy/.env` (it has `ADMIN_PASS`, the tunnel token and other settings) and `deploy/collector/config.json`
+- The owner login of the app (`viet`) with its two-step login recovery codes
 
 ---
 
-## Make a backup (do this weekly)
-```powershell
-cd "…\Desktop\Code\Asset control\asset-management"
-$env:TURSO_DATABASE_URL="libsql://assets-gvisky.aws-ap-northeast-1.turso.io"
-$env:TURSO_AUTH_TOKEN="<your token>"
-npm run backup        # writes backups/backup-<date>.json (all tables)
+## Every month (5 minutes) — check that backups work
+On svrweb02:
+```bash
+cd /DATA/asset-management/deploy
+ls -lh backups/ | tail -5          # a new assets-<date>.db.gz every night?
+./restore.sh --check               # opens the newest one, checks it is healthy, shows what it holds — changes nothing
 ```
-Copy that JSON file somewhere safe (OneDrive, USB, etc.).
+It must end with **✓ Snapshot is healthy** and the numbers (assets, people, users …) must look right.
+If there is no new file, check the cron line (`crontab -l`) and `backups/backup.log`.
+
+Make a backup by hand at any time (e.g. before a big change): `./backup.sh`
 
 ---
 
-## Scenario A — The website (Render) is down or you want a new host
-The data is safe (it's in Turso); only the app needs a new home.
-1. Pick any Node host: **Render, Railway, Fly.io, a company VPS, Azure App Service**, or even run it on an office PC.
-2. Point it at the GitHub repo (build: `npm install`, start: `node server.js`).
-3. Set the env vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ADMIN_PASS`, `NODE_ENV=production`.
-4. Deploy. It connects to the same data — nothing to migrate. Share the new URL.
+## Scenario A — The data is wrong or lost (deleted by mistake, broken file)
+1. Find the last good snapshot: `ls -lh backups/` (one per night, `assets-YYYY-MM-DD_HHMM.db.gz`).
+2. Check it: `./restore.sh --check backups/assets-<date>.db.gz`
+3. Restore it: `./restore.sh backups/assets-<date>.db.gz` → type `RESTORE`.
+   The app stops, **the current database is kept** in `backups/before-restore/`, the snapshot becomes the database,
+   the app starts again. Changes made after that snapshot are lost.
+4. Open the app and check. To go back to the database you had before the restore:
+   `docker compose stop app && cp backups/before-restore/assets-<stamp>.db data/assets.db && docker compose start app`
 
-*(To run it on a local/office machine instead of the cloud: install Node 22+, `git clone`, `npm install`, set the same env vars, `npm start`, open `http://<that-PC-IP>:3000`.)*
+*(Only one record deleted? Look in the app's **Recycle bin** first — deleted assets / servers can be restored there
+without touching the backup.)*
 
-## Scenario B — The database (Turso) is lost or corrupted
-1. Create a fresh database (new Turso DB, or run locally with built-in SQLite).
-2. Point the app/CLI at it via `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`
-   (or unset them and set `DB_PATH` to use a local file).
-3. Restore the most recent backup:
-   ```powershell
-   $env:TURSO_DATABASE_URL="libsql://<new-db>…turso.io"
-   $env:TURSO_AUTH_TOKEN="<new token>"
-   node db/restore.js backups/backup-<date>.json
-   ```
-   This refills every table (assets, servers, personnel, users, licenses, …).
-4. Restart the app. Done.
-
-*(No backup? The app re-seeds the original Vietnam assets, 283 personnel, servers, and
-the user accounts automatically on first boot — but any edits made since launch would be lost.
-That's why the weekly backup matters.)*
-
-## Scenario C — The PC died / you lost the code
-```powershell
-git clone https://github.com/gvisky/asset-management.git
-cd asset-management
-npm install
+## Scenario B — The app does not start / the page is down
+```bash
+cd /DATA/asset-management/deploy
+docker compose ps                    # is "asset-management" up and healthy?
+docker compose logs --tail=80 app    # the error
+./update.sh --no-pull                # rebuild and restart the current code
 ```
-Everything is back. The live site and data were never on the PC.
+If a new update broke it: go back to the previous version —
+`git -C .. log --oneline -5`, then `git -C .. checkout <older-commit> && ./update.sh --no-pull`
+(later `git -C .. checkout main` to follow GitHub again). The page loads but `asset.hayat.io.vn` does not → check the
+Cloudflare tunnel (`docker compose ps`, Cloudflare dashboard → Zero Trust → Tunnels).
+
+## Scenario C — svrweb02 is lost (disk, hardware) → a new server
+1. New Ubuntu server with Docker: follow `deploy/DEPLOY-UBUNTU.md` steps 1–4 (get the code from GitHub).
+2. Put back `deploy/.env` and `deploy/collector/config.json` from your safe copy.
+3. Put the newest backup in place: copy `assets-<date>.db.gz` (from the off-site copy) into `deploy/backups/`, then
+   `gunzip -c deploy/backups/assets-<date>.db.gz > deploy/data/assets.db`
+4. `./update.sh` → the app starts with that data. Check with `./restore.sh --check`.
+5. Point the Cloudflare tunnel to the new server (DEPLOY-UBUNTU.md step 5) and set up the nightly backup (step 7).
+
+**Without an off-site copy, losing the server's disk loses the data since the last copy you made elsewhere.**
+Set `BACKUP_RCLONE_REMOTE` in `deploy/.env` (OneDrive / company storage / B2) so each nightly backup is also copied off
+the server — or copy `deploy/backups/` somewhere else at least once a week.
+
+## Scenario D — Someone cannot sign in
+- Forgot the password → a global IT admin: **Users & access → Edit → new password**.
+- Lost the phone (two-step login) → **Reset 2-step**; they set it up again within 72 hours.
+- The owner (`viet`) lost the password or phone → another global IT admin resets it (Edit / Reset 2-step).
+  If there is no other global IT admin: restore the newest backup taken while the owner could still sign in
+  (Scenario A), or ask the developer to reset it directly in the database file.
 
 ---
-
-## Quick "is everything safe right now?" check
-```powershell
-git -C . status -sb     # should say nothing important uncommitted
-git -C . push origin main   # makes sure GitHub has your latest
-npm run backup          # fresh data snapshot
-```
 
 ## Reference docs
+- `deploy/DEPLOY-UBUNTU.md` — first-time server set-up, updates, nightly backups
 - `PROJECT-STATUS.md` — modules, accounts, architecture
-- `CLOUD-SETUP.md` — first-time deploy steps (Turso + Render)
+- `docs/MENU-LAYOUTS.md` — the two menu layouts and the brand

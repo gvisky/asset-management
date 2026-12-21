@@ -9,9 +9,9 @@
   "scripts": {
     "start": "node server.js",
     "import": "node db/import.js",
-    "backup": "node db/backup.js",
-    "restore": "node db/restore.js",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "backup": "node scripts/db-snapshot.js backups/",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "check-backup": "node scripts/db-check.js"
   },
   "dependencies": {
     "@libsql/client": "^0.17.3",

@@ -1,6 +1,16 @@
 [
   {
     "date": "2026-12-21",
+    "title": "Backups you can check and restore",
+    "items": [
+      "On the server: ./restore.sh --check opens the newest nightly backup and shows it is healthy (nothing is changed) — do it once a month. ./restore.sh <file> restores a backup and keeps the current data aside first.",
+      "A restore was tested end to end: every one of the 62 tables came back identical, and sign-in, assets, people, signed PDFs and reports worked on the restored copy. The automatic checks now test the backup on every update.",
+      "The recovery guide (DISASTER-RECOVERY.md) now describes the server set-up (it still described the old cloud hosting).",
+      "Daily clean-up keeps the database small: expired sign-in sessions and codes, notifications older than 180 days."
+    ]
+  },
+  {
+    "date": "2026-12-21",
     "title": "Safer pages and public links",
     "items": [
       "HR link → Return assets: only devices of people who are leaving are listed and can be returned; the HR signature must be a real drawn signature.",
