@@ -2361,3 +2361,10 @@ tr:hover .sbar { box-shadow: 0 1px 6px rgba(15,23,42,.12); }
 @media print {
   .cs-bar, .bar-fill, .hl-bar > i, .sbar, .us-bar, .otr-bar, .k-mix, .kr-chart svg *, #month-chart svg *, .k-spark polyline { animation: none !important; }
 }
+/* App status vs AD (Users, Leavers) */
+.adx { font-size: 11.5px; font-weight: 600; margin-top: 4px; line-height: 1.3; }
+.adx small { display: block; font-weight: 400; color: var(--muted); }
+.adx-ok { color: #3d8a4a; } .adx-info { color: #2b5fd9; } .adx-warn { color: #b7791f; } .adx-bad { color: #c4554d; }
+.lv-ad { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; margin-top: 3px; }
+.lv-ad .pill-app, .lv-ad .pill-adst { border-radius: 999px; padding: 1px 8px; font-weight: 600; font-size: 11.5px; background: #f1efe8; color: #3a3936; }
+.lv-ad .pill-adst.in { background: #eef3fd; color: #2b5fd9; } .lv-ad .pill-adst.gone { background: #f1efe8; color: #73716c; }

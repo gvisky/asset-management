@@ -180,6 +180,8 @@ async function loadPeople(page = 1) {
   else if (status === '__ad_inactive') params.set('ad', 'inactive');
   else if (status === '__ad_attention') params.set('ad', 'attention');
   else if (status === '__unconfirmed') params.set('ad', 'unconfirmed');
+  else if (status === '__deleted_in_ad') params.set('ad', 'deleted_in_ad');
+  else if (status === '__ad_gone') params.set('ad', 'ad_gone');
   else if (status) params.set('status', status);
   if (user_type) params.set('user_type', user_type);
 
@@ -298,7 +300,7 @@ function renderTable(rows) {
           ${canEditUsers
             ? `<select class="form-control" style="width:168px;padding:5px 28px 5px 8px" onchange="savePerson(${p.id}, 'status', this.value)">${optionList(STATUSES, p.status, STATUS_LABELS)}</select>`
             : statusPill(p.status)}
-          ${jiraCell(p)}
+          ${jiraCell(p)}${adCheckCell(p)}
         </td>
         <td class="text-muted text-sm wrap-cell">${esc(p.company_name) || '—'}</td>
         <td class="text-muted text-sm wrap-cell">${esc(p.position) || '—'}</td>
@@ -340,6 +342,18 @@ function jiraKey(url) {
   const m = String(url).match(/\/browse\/([A-Z][A-Z0-9]+-\d+)/i) || String(url).match(/[?&](?:selectedIssue|issueKey)=([A-Z][A-Z0-9]+-\d+)/i) || String(url).match(/\b([A-Z][A-Z0-9]+-\d+)\b/);
   return m ? m[1].toUpperCase() : 'Jira ticket';
 }
+// App status vs AD (server: lib/ad-check.js). Shown under the status for the deletion steps and Deleted, and for an
+// Active person when it does not match AD — so after an AD upload IT sees at once where app and AD disagree.
+function adCheckCell(p) {
+  const c = p.ad_check;
+  if (!c || c.level === 'none') return '';
+  const steps = ['to be delete', 'pending delete', 'jira ticket', 'deleted'].includes(p.status);
+  if (!steps && c.level === 'ok') return '';
+  const icon = { ok: '✓', info: 'ℹ', warn: '⚠', bad: '✗' }[c.level] || '';
+  const short = c.ad === 'in' ? 'AD: account still there' : 'AD: removed';
+  return `<div class="adx adx-${c.level}" title="${esc(c.text)}${c.todo ? ' → ' + esc(c.todo) : ''}${c.seen ? ' · last in an AD list ' + esc(c.seen) : ''}">${icon} ${esc(c.level === 'ok' ? (c.ad === 'gone' ? 'AD: removed' : 'AD: OK') : short)}${c.todo ? `<small>${esc(c.todo)}</small>` : ''}</div>`;
+}
+
 function jiraCell(p) {
   const link = p.jira_link || '';
   const jiraStatus = p.status === 'jira ticket' || p.status === 'deleted';   // the ticket stays on record once the user is Deleted
@@ -442,6 +456,8 @@ function renderPeopleCheck(a, show) {
     ['Not in latest AD list', a.missing, '__ad_missing'],
     ['AD: never logged on', a.never, '__ad_never'],
     ['Has assets, not confirmed (My devices)', a.unconfirmed, '__unconfirmed'],
+    ['Deleted here — AD account still there', a.deletedInAd, '__deleted_in_ad'],
+    ['Removed from AD — not "Deleted" here yet', a.adGone, '__ad_gone'],
   ].sort((x, y) => y[1] - x[1]), 'status');
   countries.innerHTML = bars(Object.entries(a.byCountry).sort((x, y) => y[1] - x[1]).map(([c, n]) => [c, n, c]), 'country');
   reasons.querySelectorAll('.cs-row').forEach(el => el.addEventListener('click', (e) => { e.preventDefault(); show('', el.dataset.status, ''); }));
@@ -658,6 +674,11 @@ function setupAdUpload() {
         tbl(['AD account', 'AD name', 'User Inventory'], r.matchedByName.map(m => `<tr><td><b>${adH(m.ad.sam)}</b></td><td>${adH(m.ad.name)}</td><td>${adH(m.person.name)}<div class="text-muted text-sm">${adH(m.person.email)}</div></td></tr>`))) : ''}
       ${r.countryDiffs.length ? section(`🌍 Country differs (${r.countryDiffs.length}) — not changed, check by hand`, false,
         tbl(['Person', 'User Inventory', 'AD OU'], r.countryDiffs.map(d => `<tr><td>${adH(d.name)} <span class="text-muted text-sm">(${adH(d.sam)})</span></td><td>${adH(d.inventory)}</td><td>${adH(d.ad)}</td></tr>`))) : ''}
+      ${(r.deletedInAd || []).length || (r.goneNotDeleted || []).length ? section(`🔁 App status vs AD — ${(r.deletedInAd || []).length} "Deleted" here but still in AD · ${(r.goneNotDeleted || []).length} removed from AD, not "Deleted" here`, true,
+        ((r.deletedInAd || []).length ? '<p class="text-sm" style="margin:2px 0 4px;color:#c4554d"><b>Deleted in the app, but the AD account is in this file</b> — delete / disable these AD accounts:</p>'
+          + tbl(['Name', 'Email', 'Country', 'AD account'], r.deletedInAd.map(p => `<tr><td>${adH(p.name)}</td><td class="text-sm">${adH(p.email)}</td><td>${adH(p.country)}</td><td><b>${adH(p.sam)}</b></td></tr>`)) : '')
+        + ((r.goneNotDeleted || []).length ? '<p class="text-sm" style="margin:10px 0 4px;color:#2b5fd9"><b>Already removed from AD, still a deletion step here</b> — set them to Deleted:</p>'
+          + tbl(['Name', 'Email', 'Country', 'Status here'], r.goneNotDeleted.map(p => `<tr><td>${adH(p.name)}</td><td class="text-sm">${adH(p.email)}</td><td>${adH(p.country)}</td><td class="text-sm">${adH(({ 'to be delete': 'To be delete', 'pending delete': 'Confirmed Delete', 'jira ticket': 'Deleted Jira ticket' })[p.status] || p.status)}</td></tr>`)) : '')) : ''}
       ${section(`⚠ In User Inventory but not in AD (${r.notInAd.length}) — left, disabled or renamed? Not changed; marked "not in AD"`, false, r.notInAd.length
         ? tbl(['Name', 'Email', 'Country', 'Status'], r.notInAd.map(p => `<tr><td>${adH(p.name)}</td><td class="text-sm">${adH(p.email)}</td><td>${adH(p.country)}</td><td class="text-sm">${adH(p.status)}</td></tr>`)) : '<span class="text-muted">None.</span>')}
       ${section(`📭 New resource accounts to add (${resNew.length}) — shared mailboxes / email groups, marked Resource`, false, resNew.length
