@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-22",
+    "title": "Assets: returned devices show at the top of 'Last updated'",
+    "items": [
+      "In the 'By user' view, a laptop returned to Stock (Leavers, HR link or Return — e-signed) now shows at the top when sorted by Last updated, as 'No user assigned · Stock'. Before, all devices without a user were kept in one block at the very end of the list.",
+      "Sorting by name or ID still lists devices without a user after the people."
+    ]
+  },
+  {
+    "date": "2026-12-22",
     "title": "Users & Leavers: app status checked against AD",
     "items": [
       "After each AD list upload, every person in a covered country is compared with AD. On Users, under the status of the deletion steps and Deleted: '✗ AD: account still there' (delete / disable it) or '✓ AD: removed'.",

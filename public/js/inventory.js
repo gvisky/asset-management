@@ -344,7 +344,7 @@ function renderGrouped(r) {
     const pcs = g.devices.filter(d => isComputerOs(d.os)).length, mobiles = g.devices.length - pcs;
     const email = p && p.email ? (() => { const at = p.email.indexOf('@'); return at > 0 ? `<b>${hEsc(p.email.slice(0, at))}</b>${hEsc(p.email.slice(at))}` : hEsc(p.email); })() : '';
     const logon = p && p.ad_seen_at ? (p.ad_never_logon ? 'never' : daysTxt(daysAgo(p.ad_last_logon))) : '';
-    const head = g.key === 'none' ? '<b>No user assigned</b>'
+    const head = g.key.startsWith('none') ? `<b>No user assigned</b>${g.assets[0] && g.assets[0].status ? ` <span class="text-muted">· ${hEsc(g.assets[0].status)}</span>` : ''}`
       : `<b>${hEsc(g.label || g.key.replace(/^\w+:/, ''))}</b>${email ? ` <span class="text-muted">· ${email}</span>` : ` <span class="text-muted">· ${hEsc(g.key.replace(/^\w+:/, ''))}</span>`}
          ${p && (p.position || p.department) ? ` <span class="inv-pos" title="Position${p.department ? ' · Department' : ''} (User Inventory)">· ${hEsc(p.position || '')}${p.position && p.department ? ' — ' : ''}${p.department ? hEsc(p.department) : ''}</span>` : ''}
          ${p ? '' : ' <span class="badge badge-retired" style="font-size:10px" title="No person with this AD Name in User Inventory">not in User Inventory</span>'}

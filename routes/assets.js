@@ -159,14 +159,14 @@ router.get('/', wrap(async (req, res) => {
                          (SELECT 'ad:' || LOWER(substr(p.email, 1, instr(p.email, '@') - 1)) FROM personnel p WHERE instr(p.email, '@') > 0
                              AND LOWER(TRIM(p.display_name)) = LOWER(TRIM(assets.user_name)) ORDER BY p.id LIMIT 1),
                          'name:' || LOWER(TRIM(assets.user_name)))
-                       ELSE 'none' END`;
+                       ELSE 'none:' || assets.id END`;   // no holder (Stock / returned): one row per asset, so it sorts by its own update
     const glimit = Math.min(100, Math.max(1, Number(limit) || 25));
     const goffset = (Math.max(1, Number(page)) - 1) * glimit;
     const totalGroups = Number((await get(`SELECT COUNT(*) AS c FROM (SELECT ${gkey} AS k FROM assets ${where} GROUP BY k)`, params)).c);
     const totalAssets = Number((await get(`SELECT COUNT(*) AS c FROM assets ${where}`, params)).c);
     const gOrder = { created: 'MAX(id) DESC', id: 'MIN(id) ASC', name: "MIN(LOWER(COALESCE(NULLIF(TRIM(user_name), ''), ad_name)))" }[sort] || 'last DESC';
     const groups = await all(`SELECT ${gkey} AS gkey, COUNT(*) AS n, MAX(COALESCE(updated_at, created_at)) AS last
-        FROM assets ${where} GROUP BY gkey ORDER BY CASE WHEN gkey = 'none' THEN 1 ELSE 0 END, ${gOrder} LIMIT ? OFFSET ?`,
+        FROM assets ${where} GROUP BY gkey ORDER BY ${gOrder === 'last DESC' ? '' : "CASE WHEN gkey LIKE 'none:%' THEN 1 ELSE 0 END, "}${gOrder} LIMIT ? OFFSET ?`,
       [...params, glimit, goffset]);
     const keys = groups.map(g => g.gkey);
     const assetRows = keys.length ? await all(`SELECT *${adReasonSel}, ${gkey} AS gkey FROM assets ${where} AND ${gkey} IN (${keys.map(() => '?').join(', ')})
