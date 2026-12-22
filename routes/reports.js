@@ -86,9 +86,11 @@ const REPORTS = {
     const STATUS = { 'pending delete': 'Confirmed Delete', 'jira ticket': 'Deleted Jira ticket', 'deleted': 'Deleted' };
     rows.forEach((o, i) => { if (o.Status !== undefined) o.Status = STATUS[raw[i].status] || raw[i].status; });
     // Account deletion steps with their Jira ticket (status "Deleted Jira ticket" / "Deleted").
-    const steps = raw.filter(p => ['to be delete', 'pending delete', 'jira ticket', 'deleted'].includes(p.status)).map(p => ({
+    const ADX = require('../lib/ad-check'), adCtx = await ADX.adContext();
+    const steps = raw.filter(p => ['to be delete', 'pending delete', 'jira ticket', 'deleted'].includes(p.status)).map(p => { const c = ADX.adCheck(p, adCtx); return {
       'Person': p.display_name, 'Email': p.email, 'Country': p.country, 'Step': STATUS[p.status] || p.status, 'Since (UTC)': p.status_changed_at || '',
-      'Leaving date': p.leaving_date || '', 'Jira ticket': p.jira_link || '' }));
+      'Leaving date': p.leaving_date || '', 'Jira ticket': p.jira_link || '',
+      'AD (latest list)': c.ad === 'in' ? 'still there' : c.ad === 'gone' ? 'removed' : 'no AD list', 'App vs AD': c.text, 'To do': c.todo }; });
     return { sheets: [{ name: 'Users', rows }, { name: 'Account deletion', rows: steps }], dashboard: D.users(live, raw) };
   },
 

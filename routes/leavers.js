@@ -110,11 +110,18 @@ async function recovery(req, days = 365) {
 router.get('/', wrap(async (req, res) => {
   const cs = countrySql(req, 'country', '');
   const from = plusDays(today(), -120), to = plusDays(today(), 60);
-  const people = await all(`SELECT id, display_name, email, country, department, position, status, leaving_date, ad_sam, ad_seen_at
-      FROM personnel WHERE ((leaving_date <> '' AND leaving_date BETWEEN ? AND ?) OR status IN ('to be delete', 'pending delete', 'jira ticket'))
-      ${cs.clause ? 'AND ' + cs.clause : ''} ORDER BY leaving_date`, [from, to, ...cs.params]);
+  // Leavers in the window, everyone in a deletion step, and anyone "Deleted" here whose AD account still exists
+  // (app vs AD must agree — lib/ad-check.js).
+  const ADX = require('../lib/ad-check');
+  const people = await all(`SELECT p.id, p.display_name, p.email, p.country, p.department, p.position, p.status, p.leaving_date, p.ad_sam, p.ad_seen_at, p.ad_resource, p.jira_link
+      FROM personnel p WHERE ((p.leaving_date <> '' AND p.leaving_date BETWEEN ? AND ?) OR p.status IN ('to be delete', 'pending delete', 'jira ticket')
+        OR ${ADX.SQL.deletedStillInAd})
+      ${cs.clause ? 'AND p.' + cs.clause : ''} ORDER BY p.leaving_date`, [from, to, ...cs.params]);
   const list = await checklists(people);
+  const adCtx = await ADX.adContext();
   for (const p of list) {
+    p.ad_check = ADX.adCheck(p, adCtx);
+    p.status_label = ADX.LABEL[p.status] || p.status || 'Active';
     p.open = p.items.filter(i => !i.done_at).length;
     p.cleared = p.items.length > 0 && p.open === 0;
     p.days_left = p.leaving_date ? Math.round((Date.parse(p.leaving_date) - Date.parse(today())) / 86400000) : null;

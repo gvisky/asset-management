@@ -1,5 +1,16 @@
 [
   {
+    "date": "2026-12-22",
+    "title": "Users & Leavers: app status checked against AD",
+    "items": [
+      "After each AD list upload, every person in a covered country is compared with AD. On Users, under the status of the deletion steps and Deleted: '✗ AD: account still there' (delete / disable it) or '✓ AD: removed'.",
+      "Two new checks in Users (Status filter and the Needs-check bars): 'Deleted here — AD account still there' and 'Removed from AD — not \"Deleted\" here yet'.",
+      "The AD upload preview shows both lists before you apply, and IT gets an Inbox note after the upload when app and AD disagree.",
+      "Leavers: every card shows 'App: <status> · AD: in AD / removed' with what to do next (and the Jira link); new button '🔁 App ≠ AD' lists only the people where they disagree. Deleted people whose AD account still exists are listed too.",
+      "Reports: User Inventory (Account deletion sheet) and Leavers (App vs AD sheet + table) include the same check."
+    ]
+  },
+  {
     "date": "2026-12-21",
     "title": "Reports: new design, Hayat logo and new data",
     "items": [

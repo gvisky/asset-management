@@ -38,10 +38,13 @@ const UNCONFIRMED_SQL = `(p.status <> 'deleted' AND instr(p.email, '@') > 0
       AND EXISTS (SELECT 1 FROM assets a WHERE a.deleted_at IS NULL AND a.status = 'Active' AND a.ad_name <> ''
                   AND LOWER(a.ad_name) = LOWER(substr(p.email, 1, instr(p.email, '@') - 1)))
       AND NOT EXISTS (SELECT 1 FROM confirm_links c WHERE c.person_id = p.id AND c.confirmed_at IS NOT NULL))`;
+// App status vs AD (lib/ad-check.js): "Deleted" here but the AD account is still in the latest AD list, and the other way
+// round — a deletion step here while the account is already gone from AD (the app should be set to Deleted).
+const ADX = require('../lib/ad-check');
 const AD_COND = {
   missing: AD_MISSING_SQL, stale: AD_STALE_SQL, never: AD_NEVER_SQL, inactive: INACTIVE_SQL, resource: 'p.ad_resource = 1',
-  unconfirmed: UNCONFIRMED_SQL,
-  attention: `(${AD_MISSING_SQL} OR ${AD_STALE_SQL} OR ${AD_NEVER_SQL} OR ${INACTIVE_SQL} OR ${UNCONFIRMED_SQL})`,
+  unconfirmed: UNCONFIRMED_SQL, deleted_in_ad: ADX.SQL.deletedStillInAd, ad_gone: ADX.SQL.goneNotDeleted,
+  attention: `(${AD_MISSING_SQL} OR ${AD_STALE_SQL} OR ${AD_NEVER_SQL} OR ${INACTIVE_SQL} OR ${UNCONFIRMED_SQL} OR ${ADX.SQL.deletedStillInAd} OR ${ADX.SQL.goneNotDeleted})`,
 };
 
 router.use(requireAuth);
@@ -112,6 +115,8 @@ router.get('/', wrap(async (req, res) => {
      FROM personnel p ${where} ORDER BY ${ORDER[sort] || ORDER.updated} LIMIT ? OFFSET ?`,
     [...params, Number(limit), offset]
   );
+  const adCtx = await ADX.adContext();
+  for (const r of data) r.ad_check = ADX.adCheck(r, adCtx);
   const lastImport = await getMeta('personnel_last_import');
   let adCountries = [];
   try { adCountries = JSON.parse(await getMeta('ad_import_countries') || '[]'); } catch { adCountries = []; }
@@ -256,6 +261,7 @@ router.get('/summary', wrap(async (req, res) => {
     total: await cnt(AD_COND.attention),
     missing: await cnt(AD_MISSING_SQL), stale: await cnt(AD_STALE_SQL), never: await cnt(AD_NEVER_SQL), inactive: await cnt(INACTIVE_SQL),
     unconfirmed: await cnt(UNCONFIRMED_SQL),
+    deletedInAd: await cnt(ADX.SQL.deletedStillInAd), adGone: await cnt(ADX.SQL.goneNotDeleted),
     byCountry: (await all(`SELECT p.country AS country, COUNT(*) AS c FROM personnel p ${and} ${AD_COND.attention} GROUP BY p.country`, params))
       .reduce((a, r) => { a[r.country || 'Unknown'] = Number(r.c); return a; }, {}),
     adLoaded: !!(await getMeta('ad_last_import')),
@@ -335,6 +341,10 @@ router.post('/ad-import', wrap(async (req, res) => {
     merges: plan.merges.map(m => ({ keep: brief(m.keep), drop: brief(m.drop), sam: m.sam, careful: !!(m.drop.user_type || (m.drop.status && m.drop.status !== 'Active')) })),
     countryDiffs: plan.countryDiffs,
     notInAd: plan.notInAd.map(brief),
+    // App status vs AD after this file (lib/ad-check.js): "Deleted" here but the account is in the file, and a deletion
+    // step here while the account is no longer in the file.
+    deletedInAd: plan.matched.filter(m => m.p.status === 'deleted' && !m.r.resource).map(m => ({ ...brief(m.p), sam: m.r.sam })),
+    goneNotDeleted: plan.notInAd.filter(p => ['to be delete', 'pending delete', 'jira ticket'].includes(p.status)).map(p => ({ ...brief(p), jira: p.jira_link || '' })),
     staleUsers: plan.users.filter(r => !r.resource && r.lastLogon && daysAgo(r.lastLogon) > 90).length,
     neverUsers: plan.users.filter(r => !r.resource && r.never).length,
     countries: plan.covered,
@@ -393,6 +403,12 @@ router.post('/ad-import', wrap(async (req, res) => {
     + `${toMerge.length} doubles merged (${plan.resources.length} resource accounts in the file), ${plan.notInAd.length} people not in AD.`;
   await audit(req.user, 'PERSONNEL', null, msg);
   await notify({ audience: 'all', scope: 'personnel', message: msg });
+  if (summary.deletedInAd.length || summary.goneNotDeleted.length) {
+    await notify({ audience: 'IT', scope: 'personnel', level: 'warning',
+      message: `App vs AD after the AD upload: ${summary.deletedInAd.length} "Deleted" here but the AD account is still there`
+        + `${summary.deletedInAd.length ? ` (${summary.deletedInAd.slice(0, 8).map(p => p.name).join(', ')}${summary.deletedInAd.length > 8 ? ' …' : ''})` : ''}; `
+        + `${summary.goneNotDeleted.length} already removed from AD but not "Deleted" here yet. Users → Status filter shows them.` });
+  }
   res.json({ applied: true, ...summary, added: toAdd.length, merged: toMerge.length });
 }));
 

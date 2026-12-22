@@ -381,6 +381,31 @@ test('every report downloads as Excel, PDF and HTML (no server error)', async ()
   assert.deepEqual(bad, []);
 });
 
+test('app status vs AD: Deleted but still in AD, and removed from AD but not Deleted, are found (Users + Leavers)', async () => {
+  const last = '2026-12-20 01:00:00';
+  app.sql("INSERT INTO app_meta (key, value) VALUES ('ad_last_import', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", last);
+  app.sql("INSERT INTO app_meta (key, value) VALUES ('ad_import_countries', '[\"Vietnam\"]') ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+  // In the latest AD list (seen at the last upload) but Deleted here; and a Jira-ticket step whose AD account is gone.
+  app.sql("INSERT INTO personnel (country, display_name, email, status, ad_seen_at) VALUES ('Vietnam', 'Still In AD', 'stillinad@hayat.com.tr', 'deleted', ?)", last);
+  app.sql("INSERT INTO personnel (country, display_name, email, status, ad_seen_at) VALUES ('Vietnam', 'Gone From AD', 'gonefromad@hayat.com.tr', 'jira ticket', '2026-11-01 00:00:00')");
+  const del = await admin.get('/api/personnel?ad=deleted_in_ad&limit=100');
+  const delRows = del.json.data || [];
+  assert.ok(delRows.some(p => p.email === 'stillinad@hayat.com.tr'), 'filter "Deleted here — AD still there"');
+  assert.equal(delRows.find(p => p.email === 'stillinad@hayat.com.tr').ad_check.level, 'bad');
+  const gone = (await admin.get('/api/personnel?ad=ad_gone&limit=100')).json.data || [];
+  const g = gone.find(p => p.email === 'gonefromad@hayat.com.tr');
+  assert.ok(g, 'filter "Removed from AD — not Deleted here"');
+  assert.equal(g.ad_check.ad, 'gone');
+  const lv = await admin.get('/api/leavers');
+  assert.equal(lv.status, 200);
+  const inLv = lv.json.list.find(p => p.email === 'stillinad@hayat.com.tr');
+  assert.ok(inLv, 'Leavers lists a Deleted person whose AD account is still there');
+  assert.equal(inLv.ad_check.level, 'bad');
+  assert.equal(lv.json.list.find(p => p.email === 'gonefromad@hayat.com.tr').ad_check.level, 'info');
+  const sum = await admin.get('/api/personnel/summary');
+  assert.ok(sum.json.attention.deletedInAd >= 1 && sum.json.attention.adGone >= 1);
+});
+
 // Last: switches "two-step login required" on, then off again.
 test('two-step login required: a password alone cannot add a phone unless IT opened the set-up', async () => {
   const u = await admin.post('/api/users', { username: 'needs_mfa', password: 'mfa-pass-1', role: 'viewer' });
