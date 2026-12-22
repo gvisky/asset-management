@@ -406,6 +406,21 @@ test('app status vs AD: Deleted but still in AD, and removed from AD but not Del
   assert.ok(sum.json.attention.deletedInAd >= 1 && sum.json.attention.adGone >= 1);
 });
 
+test('Assets "By user": a laptop just returned to Stock is at the top of "Last updated"', async () => {
+  const c = await admin.post('/api/assets', { country: 'Vietnam', brand_model: 'Return Me T14', serial_no: 'TEST-RET-1', user_name: 'Ret User', ad_name: 'retuser', asset_type: 'Laptop' });
+  assert.equal(c.status, 201, c.text);
+  // (The database trigger stamps every change with the current second, so wait one second: the return is then the newest change.)
+  await new Promise(r => setTimeout(r, 1100));
+  const r = await admin.post(`/api/custody/asset/${c.json.id}/return`, { status: 'Stock', note: 'back', signature: PNG_SIG });
+  assert.equal(r.status, 200, r.text);
+  const list = await admin.get('/api/assets?group=user&sort=updated&limit=25');
+  assert.equal(list.status, 200, list.text);
+  const groups = list.json.groups || list.json.data || [];
+  const first = groups[0];
+  assert.ok(first && first.assets.some(a => a.id === c.json.id), 'the returned laptop is in the first row: ' + JSON.stringify(first && first.key));
+  assert.equal(first.assets.find(a => a.id === c.json.id).status, 'Stock');
+});
+
 // Last: switches "two-step login required" on, then off again.
 test('two-step login required: a password alone cannot add a phone unless IT opened the set-up', async () => {
   const u = await admin.post('/api/users', { username: 'needs_mfa', password: 'mfa-pass-1', role: 'viewer' });
