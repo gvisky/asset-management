@@ -24,6 +24,17 @@
     } catch { return DEFAULT_LAYOUT; }
   }
   document.documentElement.dataset.menu = getLayout();
+  // Look: Liquid Glass (css/liquid-glass.css) on the navigation layer — on by default; "off" = the solid look.
+  // Per browser (localStorage "hc-glass"), like the menu layout; ?glass=on|off tries it.
+  const GLASS_KEY = 'hc-glass';
+  function getGlass() {
+    try {
+      const q = new URLSearchParams(location.search).get('glass');
+      if (q === 'on' || q === 'off') { localStorage.setItem(GLASS_KEY, q); return q; }
+      return localStorage.getItem(GLASS_KEY) === 'off' ? 'off' : 'on';
+    } catch { return 'on'; }
+  }
+  document.documentElement.dataset.glass = getGlass();
   function setLayout(v) {
     if (!LAYOUTS.includes(v)) return;
     try { localStorage.setItem(LAYOUT_KEY, v); } catch { /* private mode */ }
@@ -425,6 +436,17 @@
     b.onclick = () => setLayout(next);
     const pw = document.getElementById('mfa-btn-open');
     menu.insertBefore(b, pw || null);
+    // Look: Liquid Glass on / off (no reload needed — only the look changes)
+    const g = document.createElement('button');
+    g.className = 'btn btn-ghost btn-sm'; g.id = 'glass-btn'; g.setAttribute('role', 'menuitem');
+    const paint = () => { const on = document.documentElement.dataset.glass === 'on';
+      g.innerHTML = `${ico('<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>')} Look: Liquid Glass<span class="uc-tag" style="background:${on ? '#e8f5ee;color:#1F5F3F' : '#f1efe8;color:#73716c'}">${on ? 'on' : 'off'}</span>`; };
+    paint();
+    g.title = 'Glass menu and header (this browser only). Off = the solid look.';
+    g.onclick = () => { const next = document.documentElement.dataset.glass === 'on' ? 'off' : 'on';
+      try { localStorage.setItem(GLASS_KEY, next); } catch { /* private mode */ }
+      document.documentElement.dataset.glass = next; paint(); };
+    menu.insertBefore(g, pw || null);
   }
 
   function buildTopbar(u) {
