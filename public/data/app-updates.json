@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-23",
+    "title": "Top bar menu opens on mouse hover",
+    "items": [
+      "Menu style 'top bar': rest the mouse on Home, End-user IT, Infrastructure or Admin and its panel opens — no click needed. Moving along the bar switches panels; moving away closes them. A quick pass over the bar opens nothing.",
+      "Touch screens and the keyboard still open the panels with a tap / Enter."
+    ]
+  },
+  {
+    "date": "2026-12-23",
     "title": "One type scale and one icon style everywhere",
     "items": [
       "Network map: the device list now looks like the main menu — section titles in small grey capitals with the group's colour square, a line icon per device (same set and stroke as the menu), names in the menu font, the selected device highlighted like the menu.",
