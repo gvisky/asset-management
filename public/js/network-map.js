@@ -156,12 +156,33 @@ const NM = (() => {
     const groups = new Map();
     for (const d of D.devices.filter(match)) { const r = groupOf(d); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(d); }
     $('nm-list').innerHTML = [...groups.entries()].sort((a, b) => (TIER[a[0]] ?? 9) - (TIER[b[0]] ?? 9)).map(([r, list]) => `
-      <div class="nm-grp${grp === r ? ' on' : ''}" style="--gc:${gcol(r)}"><div class="nm-grp-h" onclick="NM.group(${jsArg(r)})" title="Show this group on the map (click again to show all)">${icon(r, 0, 0, 18, true)} ${esc(r)} <span>${grp === r ? '✕ ' : ''}${list.length}</span></div>
-      ${list.sort((a, b) => natural(a.hostname, b.hostname)).map(d => { const s = stats(d); return `<div class="nm-item${sel === d.id ? ' on' : ''}" onclick="NM.select(${d.id}, true)">
+      <div class="nm-grp${grp === r ? ' on' : ''}" style="--gc:${gcol(r)}"><div class="nm-grp-h" onclick="NM.group(${jsArg(r)})" title="Show this group on the map (click again to show all)"><i class="nm-gdot"></i>${esc(r)} <span>${grp === r ? '✕ ' : ''}${list.length}</span></div>
+      ${list.sort((a, b) => natural(a.hostname, b.hostname)).map(d => { const s = stats(d); return `<div class="nm-item${sel === d.id ? ' on' : ''}" onclick="NM.select(${d.id}, true)">${lineIcon(r)}
         ${LIVE[d.id] ? `<span class="nm-live-dot ${LIVE[d.id].status}" title="${esc(liveTip(LIVE[d.id]))}"></span> ` : ''}<b>${esc(d.hostname)}</b>${D.view === 'it' && d.ot_on ? ' <span class="nm-otb" title="Shown to the OT team">OT</span>' : ''}${d.ot_context ? ' <span class="nm-otb ctx" title="Uplink switch, shown so the Kabins connect on the map: only its ports to Kabin switches">uplink</span>' : ''}<div class="text-muted text-sm">${esc(d.alias || d.model || '')}</div>
         <div class="nm-mini">${s.it ? `<i class="m-dev" title="IT ports">${s.it}</i>` : ''}${s.ot ? `<i class="m-ot" title="OT ports">${s.ot}</i>` : ''}<i class="m-tot">${s.total}</i></div></div>`; }).join('')}</div>`).join('')
       || '<p class="text-muted" style="padding:12px">No devices.</p>';
   }
+
+  // ── List icons: the same line style as the main menu (24 grid, 2 px stroke, round caps, currentColor) ──────
+  // The map keeps the Cisco-style pictures (topology convention); the list beside it uses the app's own icon set.
+  const LINE = {
+    'ISP / external': '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    Firewall: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    Router: '<rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6.01 18H6M10.01 18H10M15 10v4M17.84 7.17a4 4 0 0 0-5.66 0M20.66 4.34a8 8 0 0 0-11.31 0"/>',
+    'Core switch': '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11h.01M10 11h.01M14 11h.01M18 11h.01M6 14h12"/>',
+    'Distribution switch': '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11h.01M10 11h.01M14 11h.01M18 11h.01M6 14h12"/>',
+    'Server switch': '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11h.01M10 11h.01M14 11h.01M18 11h.01M6 14h12"/>',
+    'Access switch': '<rect x="2" y="8" width="20" height="8" rx="2"/><path d="M6 12h.01M9 12h.01M12 12h.01M15 12h.01M18 12h.01"/>',
+    'Wireless controller': '<path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/>',
+    'Access point': '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>',
+    'HCI server': '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+    Server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+    'Backup storage': '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/>',
+    Printer: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+    'Retired (not in use)': '<rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9M10 13h4"/>',
+    Other: '<path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/>',
+  };
+  const lineIcon = (r) => `<svg class="nm-li" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LINE[r] || LINE.Other}</svg>`;
 
   // ── Icons (Cisco-style) ───────────────────────────────────────────────────
   function icon(role, x, y, s = 44, inline = false) {

@@ -109,7 +109,7 @@
     return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#ffffff">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:'Segoe UI',Arial,sans-serif;color:#0f172a"><tr><td align="center" style="padding:16px">
 <table role="presentation" width="${w}" cellpadding="0" cellspacing="0" border="0" style="max-width:${w}px;width:100%">
-${msg ? `<tr><td style="font-size:15px;line-height:1.5;padding:0 0 14px">${text2html(msg)}</td></tr>` : ''}
+${msg ? `<tr><td style="font-size:16px;line-height:1.5;padding:0 0 14px">${text2html(msg)}</td></tr>` : ''}
 <tr><td><video width="${w}" controls playsinline poster="${L.poster}" style="width:100%;max-width:${w}px;border-radius:8px;display:block"><source src="${L.mp4}" type="${esc(v.mime)}"><a href="${L.watch}" target="_blank"><img src="${L.poster}" width="${w}" alt="▶ Play the video: ${esc(v.title)}" style="width:100%;max-width:${w}px;height:auto;border:0;border-radius:8px;display:block"></a></video></td></tr>
 <tr><td style="font-size:13px;color:#475569;padding:10px 0 0">▶ <a href="${L.watch}" target="_blank" style="color:#1a56db">${esc(v.title)}</a> — if the video does not play here, click the picture or this link (${dur(v.duration)}).</td></tr>
 </table></td></tr></table></body></html>`;

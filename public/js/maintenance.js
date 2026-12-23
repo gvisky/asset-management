@@ -289,7 +289,7 @@ async function openAssetPopup(id) {
       ['History Usage', a.history_usage]];
     body.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 18px">${fields.map(([l, v]) =>
       `<div${l === 'History Usage' || l === 'Parts' || l === 'Asset Description' ? ' style="grid-column:span 2"' : ''}><div class="form-label" style="margin-bottom:2px">${l}</div>
-        <div style="font-size:13.5px;white-space:pre-line">${v ? htmlEsc(v) : '<span class="text-muted">—</span>'}</div></div>`).join('')}</div>`;
+        <div style="font-size:14px;white-space:pre-line">${v ? htmlEsc(v) : '<span class="text-muted">—</span>'}</div></div>`).join('')}</div>`;
   } catch (e) { body.innerHTML = '<p class="text-muted">Could not load this asset.</p>'; }
 }
 

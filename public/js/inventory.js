@@ -61,7 +61,7 @@ async function loadHistory() {
         return `<tr>
           <td><strong>${esc(label)}</strong><br><span class="text-muted text-sm">${esc(a.country)} · ${esc(a.location)}</span></td>
           <td>${esc(a.user_name) || '—'}<br><span class="text-muted text-sm">${esc(a.ad_name) || '—'}</span></td>
-          <td><div style="max-height:120px;overflow:auto;white-space:pre-line;font-size:12.5px">${esc(a.history_usage)}</div></td>
+          <td><div style="max-height:120px;overflow:auto;white-space:pre-line;font-size:13px">${esc(a.history_usage)}</div></td>
           <td style="text-align:center">${act}</td>
         </tr>`;
       }).join('')}</tbody></table></div>`;
@@ -242,12 +242,12 @@ function assetRowHtml(a, devHtml = '', extraClass = '') {
       <td class="text-muted text-sm lk-idc">${canEdit() ? `<input type="checkbox" class="lk-sel" data-id="${a.id}" aria-label="Select asset ${a.id}">` : ''}${a.id}</td>
       <td class="when-cell">${whenCell(a.created_at, a.updated_at, assetBaseline)}</td>
       <td>${a.fields_locked ? '<span title="Locked — Serial/Brand/Asset Code frozen">🔒</span> ' : ''}${a.asset_s4
-          ? `<code style="font-size:12px;color:var(--brand)" title="SAP S/4 asset code (main)">${esc(a.asset_s4)}</code><br><span class="text-muted" style="font-size:10.5px">ECC ${esc(a.asset_code) || '—'}</span>`
+          ? `<code style="font-size:12px;color:var(--brand)" title="SAP S/4 asset code (main)">${esc(a.asset_s4)}</code><br><span class="text-muted" style="font-size:11px">ECC ${esc(a.asset_code) || '—'}</span>`
           : `<code style="font-size:12px;color:var(--brand)">${esc(a.asset_code) || '—'}</code>`}</td>
       <td>${a.asset_type ? `<span class="badge badge-office" style="font-size:10px">${esc(a.asset_type)}</span><br>` : ''}${esc(a.brand_model) || '—'}${descHint(a)}</td>
       <td class="text-muted text-sm">${esc(a.computer_no) || '—'}${devHtml}${(a.device_refs || []).map(r => `<div class="inv-diff" title="${hEsc(r.text)}">⚠ SAP description names ${hEsc(r.serial)} = Intune <b>${hEsc(r.device)}</b> (${hEsc(String(r.upn || '').split('@')[0])})</div>`).join('')}</td>
       <td><span class="badge badge-factory">${esc(a.country) || '—'}</span>${a.location ? `<div style="margin-top:3px">${locationBadge(a.location)}</div>` : ''}</td>
-      <td class="truncate" title="${esc(a.department)}${a.cost_center_desc ? ' · ' + esc(a.cost_center_desc) : ''}">${esc(a.department) || '—'}${a.cost_center ? `<br><span class="text-muted" style="font-size:10.5px">CC ${esc(a.cost_center)}</span>` : ''}</td>
+      <td class="truncate" title="${esc(a.department)}${a.cost_center_desc ? ' · ' + esc(a.cost_center_desc) : ''}">${esc(a.department) || '—'}${a.cost_center ? `<br><span class="text-muted" style="font-size:11px">CC ${esc(a.cost_center)}</span>` : ''}</td>
       <td>${a.user_locked ? '<span title="Locked — User/AD changed; IT admin unlocks via History Usage">🔒</span> ' : ''}${esc(a.user_name) || '—'}<div class="text-muted text-sm inv-ad">${adNameCell(a)}</div></td>
       <td class="text-muted text-sm">${esc(a.serial_no) || '—'}</td>
       <td class="text-sm" title="${a.purchase_date ? 'Purchased ' + esc(a.purchase_date) : 'No purchase date'}">${yearsInUse(a.purchase_date) || '—'}</td>
@@ -307,7 +307,7 @@ function deviceLine(d) {
   return `<div class="inv-dev">${complianceBadge(d)} <span style="color:${daysColor(n)}" title="Days since the last Intune check-in (or Entra sign-in)">⟳ ${daysTxt(n)}</span>
     ${d.ownership && /personal/i.test(d.ownership) ? '<span class="badge badge-retired" style="font-size:10px">Personal</span>' : ''}
     ${iss.map(i => i.code === 'duplicate'
-      ? `<div class="inv-diff" title="${hEsc(i.text)}">⚠ Same serial as #${hEsc(i.other)}${isITAdmin() ? ` <button class="btn btn-primary btn-sm" style="padding:1px 7px;font-size:10.5px" onclick="mergeAssets(${d.id}, ${Number(i.other)}, () => loadAssets(currentPage))">Merge</button>` : ''}</div>`
+      ? `<div class="inv-diff" title="${hEsc(i.text)}">⚠ Same serial as #${hEsc(i.other)}${isITAdmin() ? ` <button class="btn btn-primary btn-sm" style="padding:1px 7px;font-size:11px" onclick="mergeAssets(${d.id}, ${Number(i.other)}, () => loadAssets(currentPage))">Merge</button>` : ''}</div>`
       : `<div class="inv-diff" title="${hEsc(i.text)} — Asset: ${hEsc(i.asset || '∅')} · Intune: ${hEsc(i.intune || '∅')}">⚠ ${SHORT_DIFF[i.code] || 'Differs'}: <b>${hEsc(i.intune || '∅')}</b></div>`).join('')}</div>`;
 }
 // A device of this user that is not linked to any of their assets.
@@ -464,13 +464,13 @@ async function onView(id) {
         ${fields.map(([label, val]) => `
           <div>
             <div class="form-label" style="margin-bottom:3px">${label}</div>
-            <div style="font-size:13.5px;white-space:pre-line">${val ? (label === 'Status' || label === 'Warranty' || label === 'Location' || label === 'Book value' ? val : esc(val)) : '<span class="text-muted">—</span>'}</div>
+            <div style="font-size:14px;white-space:pre-line">${val ? (label === 'Status' || label === 'Warranty' || label === 'Location' || label === 'Book value' ? val : esc(val)) : '<span class="text-muted">—</span>'}</div>
           </div>
         `).join('')}
       </div>
       <div style="margin-top:22px;border-top:1px solid var(--border);padding-top:16px">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
-          <strong style="font-size:13.5px">✍ Handover &amp; return</strong>
+          <strong style="font-size:14px">✍ Handover &amp; return</strong>
           <span class="text-muted text-sm">signed records (PDF) kept on the asset</span>
           <span style="flex:1"></span>
           ${canEdit() ? `${a.user_name || a.ad_name ? `<button class="btn btn-sm btn-return" onclick="custodyReturn(window._viewAsset, () => onView(${a.id}))">↩ Return</button>` : ''}
@@ -482,12 +482,12 @@ async function onView(id) {
       </div>
       ${typeof Lifecycle !== 'undefined' ? Lifecycle.assetBox(a) : ''}
       <details class="tl-box" style="margin-top:22px;border-top:1px solid var(--border);padding-top:16px" ontoggle="if(this.open&&!this.dataset.l){this.dataset.l=1;AssetTimeline.html(${a.id}).then(h=>{document.getElementById('asset-tl').innerHTML=h})}">
-        <summary style="cursor:pointer"><strong style="font-size:13.5px">🕑 Timeline</strong> <span class="text-muted text-sm">bought, holders, handovers, repairs, scans — everything that happened to this asset</span></summary>
+        <summary style="cursor:pointer"><strong style="font-size:14px">🕑 Timeline</strong> <span class="text-muted text-sm">bought, holders, handovers, repairs, scans — everything that happened to this asset</span></summary>
         <div id="asset-tl" class="text-muted text-sm" style="margin-top:10px">Loading…</div>
       </details>
       <div style="margin-top:22px;border-top:1px solid var(--border);padding-top:16px">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-          <strong style="font-size:13.5px">🔧 Maintenance &amp; Repairs</strong>
+          <strong style="font-size:14px">🔧 Maintenance &amp; Repairs</strong>
           <span class="text-muted text-sm" id="maint-count"></span>
         </div>
         <div class="maint-edit" style="margin-bottom:12px">

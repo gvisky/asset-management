@@ -338,7 +338,7 @@ const mfaEsc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&':
 function mfaCodesHtml(codes) {
   const txt = codes.join('\n');
   return `<p style="margin:0 0 8px"><b>Save these 10 recovery codes</b> somewhere safe (password manager, printed in a drawer). Each works <b>once</b> if you lose your phone. They are shown <b>only now</b>.</p>
-    <pre style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:12px;font-size:15px;columns:2;line-height:1.8;margin:0">${codes.map(mfaEsc).join('\n')}</pre>
+    <pre style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:12px;font-size:16px;columns:2;line-height:1.8;margin:0">${codes.map(mfaEsc).join('\n')}</pre>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
       <button class="btn btn-ghost btn-sm" onclick="navigator.clipboard.writeText(${JSON.stringify(txt).replace(/"/g, '&quot;')}).then(()=>showToast('Copied'))">📋 Copy</button>
       <a class="btn btn-ghost btn-sm" download="hayat-tools-recovery-codes.txt" href="data:text/plain;charset=utf-8,${encodeURIComponent('Hayat Tools — recovery codes (' + ((window.CURRENT_USER || {}).username || '') + ')\n\n' + txt + '\n')}">⬇ Download .txt</a>
@@ -350,7 +350,7 @@ async function openMfaSettings() {
   if (!st.enabled) {
     mfaModal('🔐 Two-step login', `
       <p style="margin:0 0 10px">Protect your account with a 6-digit code from your phone in addition to your password.</p>
-      <ol style="margin:0 0 4px 18px;padding:0;line-height:1.7;font-size:13.5px">
+      <ol style="margin:0 0 4px 18px;padding:0;line-height:1.7;font-size:14px">
         <li>Install <b>Google Authenticator</b> (or Microsoft Authenticator) on your phone.</li>
         <li>Scan the QR code on the next screen.</li>
         <li>Type the code the app shows.</li>
@@ -364,7 +364,7 @@ async function openMfaSettings() {
     <p class="text-muted" style="margin:0 0 14px;font-size:13px">Recovery codes left: <b>${st.recovery_left}</b> of 10.</p>
     <div class="form-group"><label class="form-label">Your password</label><input class="form-control" id="mfa-pw" type="password" autocomplete="current-password"></div>
     <div class="form-group"><label class="form-label">Current 6-digit code (only to move to a new phone)</label><input class="form-control" id="mfa-off-code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></div>
-    <p class="text-muted" style="margin:0 0 6px;font-size:12.5px">Two-step login is required for every account and cannot be turned off. Lost your phone and your recovery codes? Ask an IT admin to reset it.</p>
+    <p class="text-muted" style="margin:0 0 6px;font-size:13px">Two-step login is required for every account and cannot be turned off. Lost your phone and your recovery codes? Ask an IT admin to reset it.</p>
     <div id="mfa-msg" class="text-sm" style="color:#dc2626"></div>`,
     `<button class="btn btn-ghost" id="mfa-newcodes">New recovery codes</button><button class="btn btn-primary" id="mfa-move">📱 Move to a new phone</button>`);
   document.getElementById('mfa-newcodes').onclick = async () => {
@@ -380,10 +380,10 @@ async function mfaSetup(creds) {
   catch (e) { const m = document.getElementById('mfa-msg'); if (m && creds) m.textContent = e.message; else showToast(e.message, 'error'); return; }
   mfaModal('🔐 Scan with your authenticator app', `
     <div style="text-align:center"><img src="${d.qr}" alt="QR code" width="220" height="220" style="border:1px solid var(--border);border-radius:10px;padding:6px;background:#fff"></div>
-    <p class="text-muted" style="font-size:12.5px;margin:8px 0 2px;text-align:center">Can't scan? In the app choose <b>Enter a setup key</b> and type:</p>
-    <p style="text-align:center;font-family:monospace;font-size:15px;letter-spacing:1px;margin:0 0 14px;user-select:all">${mfaEsc(d.secret)}</p>
+    <p class="text-muted" style="font-size:13px;margin:8px 0 2px;text-align:center">Can't scan? In the app choose <b>Enter a setup key</b> and type:</p>
+    <p style="text-align:center;font-family:monospace;font-size:16px;letter-spacing:1px;margin:0 0 14px;user-select:all">${mfaEsc(d.secret)}</p>
     <div class="form-group"><label class="form-label">Code shown in the app</label>
-      <input class="form-control" id="mfa-first" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" style="text-align:center;font-size:22px;letter-spacing:5px"></div>
+      <input class="form-control" id="mfa-first" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" style="text-align:center;font-size:24px;letter-spacing:5px"></div>
     <div id="mfa-msg" class="text-sm" style="color:#dc2626"></div>`,
     `<button class="btn btn-ghost" onclick="document.getElementById('mfa-ov').classList.remove('open')">Cancel</button><button class="btn btn-primary" id="mfa-confirm">Turn on</button>`);
   const go = async () => {

@@ -230,12 +230,12 @@
           const hint = t === AD_UNMATCHED ? 'This AD Name is not found in User Inventory (email before @) — correct it' : '';
           return can.ok
             ? `<label class="na-field" title="${esc(hint)}"><span>${label}</span><input data-field="${field}" data-orig="${esc(current)}" value="${esc(current)}" placeholder="Enter ${t === AD_MISSING || t === AD_UNMATCHED ? 'AD Name' : t}" autocomplete="off"></label>`
-            : `<span class="badge badge-broken" title="${esc(can.why)}" style="margin:1px;font-size:10.5px;padding:2px 6px">${label}${current ? ': ' + esc(current) : ''}</span>`;
+            : `<span class="badge badge-broken" title="${esc(can.why)}" style="margin:1px;font-size:11px;padding:2px 6px">${label}${current ? ': ' + esc(current) : ''}</span>`;
         }).join('');
         if (a.dup_serial) {
           const others = (a.dup_with || []).map(o => o.asset_code || `#${o.id}`).join(', ');
           const title = others ? `Same serial "${a.serial_no}" as: ${others}` : `Duplicate serial "${a.serial_no}"`;
-          tagHtml += `<span class="badge" title="${esc(title)}" style="margin:1px;font-size:10.5px;padding:2px 6px;background:#fde68a;color:#92400e">Dup Serial: ${esc(a.serial_no || '?')}</span>`;
+          tagHtml += `<span class="badge" title="${esc(title)}" style="margin:1px;font-size:11px;padding:2px 6px;background:#fde68a;color:#92400e">Dup Serial: ${esc(a.serial_no || '?')}</span>`;
         }
         const hasInputs = tagHtml.includes('data-field=');
         const label = a.brand_model || a.user_name || a.department || `Asset #${a.id}`;

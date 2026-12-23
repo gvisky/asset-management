@@ -1,5 +1,14 @@
 [
   {
+    "date": "2026-12-23",
+    "title": "One type scale and one icon style everywhere",
+    "items": [
+      "Network map: the device list now looks like the main menu — section titles in small grey capitals with the group's colour square, a line icon per device (same set and stroke as the menu), names in the menu font, the selected device highlighted like the menu.",
+      "Every text size in the app is now one of 12 steps (10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 40 px) instead of 26 different sizes; half-pixel sizes are gone, titles are 16 px, form fields on phones no longer zoom in.",
+      "One font everywhere (Inter, with Source Serif for big numbers): the places that still used the system font now use the app font. Extra-bold is replaced by bold."
+    ]
+  },
+  {
     "date": "2026-12-22",
     "title": "Assets: returned devices show at the top of 'Last updated'",
     "items": [

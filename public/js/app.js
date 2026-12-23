@@ -290,7 +290,7 @@ function renderSummaryCards(gridId, cards) {
        <div class="stat-icon" style="width:38px;height:38px;background:${bg || '#eef2ff'}">
          <svg width="18" height="18" fill="none" stroke="${fg || '#374151'}" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
        </div>
-       <div><div class="stat-label">${l}</div><div class="stat-value" style="font-size:22px">${v}</div></div>
+       <div><div class="stat-label">${l}</div><div class="stat-value" style="font-size:24px">${v}</div></div>
      </div>`).join('');
 }
 

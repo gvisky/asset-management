@@ -256,11 +256,11 @@ async function onView(id) {
     document.getElementById('view-body').innerHTML = `
       <img class="si-photo" src="/api/servers/${s.id}/photo" alt="" onerror="this.remove()">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
-        ${fields.map(([l, v]) => `<div><div class="form-label" style="margin-bottom:3px">${l}</div><div style="font-size:13.5px;white-space:pre-line">${(VIEW_HTML.has(l) ? v : sEsc(v)) || '<span class="text-muted">—</span>'}</div></div>`).join('')}
+        ${fields.map(([l, v]) => `<div><div class="form-label" style="margin-bottom:3px">${l}</div><div style="font-size:14px;white-space:pre-line">${(VIEW_HTML.has(l) ? v : sEsc(v)) || '<span class="text-muted">—</span>'}</div></div>`).join('')}
       </div>
       <div class="si-maint" style="margin-top:22px;border-top:1px solid var(--border);padding-top:16px">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-          <strong style="font-size:13.5px">🔧 Maintenance &amp; Repairs</strong>
+          <strong style="font-size:14px">🔧 Maintenance &amp; Repairs</strong>
           <span class="text-muted text-sm" id="maint-count"></span>
         </div>
         <div class="maint-edit" style="margin-bottom:12px">
@@ -490,7 +490,7 @@ async function openNetSync(keepSite) {
     <table class="ns-tbl"><thead><tr><th><input type="checkbox" id="ns-all" checked></th><th>Device (network map)</th><th>Server Inventory</th><th>Changes</th></tr></thead><tbody>
     ${todo.map(i => `<tr class="ns-${i.action}"><td><input type="checkbox" class="ns-ck" value="${i.net_id}" ${i.warn ? '' : 'checked'} title="${i.warn ? 'Not ticked: matched by model only — tick after checking the record' : ''}"></td>
       <td><b>${sEsc(i.hostname)}</b><div class="text-muted text-sm">${sEsc(i.role)} · ${sEsc(i.model)}${i.serial ? ' · S/N ' + sEsc(i.serial) : ''}</div></td>
-      <td><select class="form-control ns-pick" data-net="${i.net_id}" style="min-width:230px;font-size:12.5px;padding:4px 6px">
+      <td><select class="form-control ns-pick" data-net="${i.net_id}" style="min-width:230px;font-size:13px;padding:4px 6px">
           <option value="0"${i.server ? '' : ' selected'}>➕ Add as a new record</option>
           ${i.candidates.map(c => `<option value="${c.id}"${i.server && i.server.id === c.id ? ' selected' : ''}>${sEsc(c.label)}</option>`).join('')}</select>
         ${i.warn ? `<div class="ns-warn">⚠ ${sEsc(i.warn)}</div>` : i.how === 'serial' ? '<div class="text-sm" style="color:#15803d">✓ same serial</div>' : ''}</td>

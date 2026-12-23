@@ -121,7 +121,7 @@
           <div class="hr-sigs">
             <div><div class="hr-sl">Signature of <b>HR</b> (receiving it) *</div><canvas class="sig-pad" id="hr-sig"></canvas><button type="button" class="btn btn-ghost btn-sm" data-clear="1">Clear</button></div>
           </div>
-          <p class="text-muted" style="font-size:12.5px;margin:6px 0">You confirm you received this equipment back from ${esc(a.holder)} with its accessories and in the condition described. Recorded with your name, the time and your network address.</p>
+          <p class="text-muted" style="font-size:13px;margin:6px 0">You confirm you received this equipment back from ${esc(a.holder)} with its accessories and in the condition described. Recorded with your name, the time and your network address.</p>
           <button type="button" class="btn btn-primary" data-save="${a.id}">Sign &amp; save</button></div>` : ''}
       </div>`).join('') : `<p class="text-muted" style="padding:12px 0">${q ? 'Nothing matches.' : 'No equipment held by people who are leaving. If someone left and is not here, tell IT (tab “Who has left”).'}</p>`;
     pads = openId ? [pad($('hr-sig'))] : null;

@@ -26,7 +26,7 @@ html[data-menu] .sidebar-logo { border-bottom: 1px solid var(--menu-line); }
 html[data-menu] .sidebar-logo .brand { color: var(--menu-fg-strong); }
 html[data-menu] .sidebar-logo .brand-mark { width: 32px; height: 32px; background: none; border-radius: 9px; display: block; }
 html[data-menu] .sidebar-logo .brand-mark svg { display: block; }
-html[data-menu] .sidebar-logo .brand b { font-size: 15px; letter-spacing: -.01em; }
+html[data-menu] .sidebar-logo .brand b { font-size: var(--fs-lg); letter-spacing: -.01em; }
 html[data-menu] .sidebar-logo .brand small { color: var(--menu-muted); }
 html[data-menu] .sidebar .nav-section-label { color: var(--menu-muted); display: flex; align-items: center; gap: 8px; }
 html[data-menu] .sidebar .nav-section-label::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--g, #94a3b8); flex: none; }
@@ -71,8 +71,8 @@ html[data-menu] .sidebar::-webkit-scrollbar-thumb { background: #D5DACE; }
   }
   html[data-menu="top"].has-megabar .topbar { top: 60px; }
   .mb-brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; margin-right: 18px; flex: none; }
-  .mb-brand b { display: block; font-size: 15px; line-height: 1.1; letter-spacing: -.01em; }
-  .mb-brand small { display: block; font-size: 11px; color: rgba(255,255,255,.62); margin-top: 2px; }
+  .mb-brand b { display: block; font-size: var(--fs-lg); line-height: 1.1; letter-spacing: -.01em; }
+  .mb-brand small { display: block; font-size: var(--fs-xs); color: rgba(255,255,255,.62); margin-top: 2px; }
   .mb-tabs { display: flex; align-items: stretch; height: 100%; overflow-x: auto; scrollbar-width: none; }
   .mb-tab {
     display: inline-flex; align-items: center; gap: 6px; height: 60px; padding: 0 13px; box-sizing: border-box;
@@ -83,28 +83,28 @@ html[data-menu] .sidebar::-webkit-scrollbar-thumb { background: #D5DACE; }
   .mb-tab.on { color: #fff; font-weight: 600; border-bottom-color: var(--mb-coral); }
   .mb-tab[aria-expanded="true"] { color: #fff; background: rgba(255,255,255,.06); }
   .mb-tab:focus-visible { outline: 2px solid var(--mb-coral); outline-offset: -4px; }
-  .mb-cnt { margin-left: 6px; background: var(--mb-coral); color: var(--mb-ink); border-radius: 9px; font-size: 11px; font-weight: 700; padding: 0 7px; line-height: 18px; }
+  .mb-cnt { margin-left: 6px; background: var(--mb-coral); color: var(--mb-ink); border-radius: 9px; font-size: var(--fs-xs); font-weight: 700; padding: 0 7px; line-height: 18px; }
   .mb-panel {
     position: absolute; top: 64px; left: 16px; width: min(780px, calc(100vw - 48px)); z-index: 1700;
     background: #fff; color: #1B1B3A; border-radius: 18px; padding: 16px 18px 18px;
     box-shadow: 0 18px 48px rgba(27,27,58,.20), 0 2px 6px rgba(27,27,58,.08);
   }
   .mb-panel[hidden] { display: none; }
-  .mb-ph { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5E5E78; padding: 2px 8px 10px; }
+  .mb-ph { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5E5E78; padding: 2px 8px 10px; }
   .mb-ph small { font-weight: 500; letter-spacing: 0; text-transform: none; margin-left: auto; }
   .mb-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--g); }
   .mb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
   .mb-item { display: flex; gap: 12px; padding: 11px 12px; border-radius: 12px; text-decoration: none; color: #1B1B3A; }
   .mb-item:hover, .mb-item:focus-visible { background: #FFF3EF; outline: none; }
   .mb-item.on { background: #FFF3EF; box-shadow: inset 0 0 0 1px #F7C9BC; }
-  .mb-item b { display: block; font-size: 14px; font-weight: 600; }
-  .mb-item small { display: block; font-size: 12.5px; color: #5E5E78; line-height: 1.4; margin-top: 1px; }
+  .mb-item b { display: block; font-size: var(--fs-md); font-weight: 600; }
+  .mb-item small { display: block; font-size: var(--fs-base); color: #5E5E78; line-height: 1.4; margin-top: 1px; }
   .mb-ic { width: 36px; height: 36px; flex: none; border-radius: 10px; background: #FFE7E0; color: #C2412A; display: grid; place-items: center; }
   .mb-ic svg { width: 18px; height: 18px; }
 }
 @media (min-width: 769px) and (max-width: 1100px) {
   .mb-brand span { display: none; }
-  .mb-tab { padding: 0 9px; font-size: 13px; }
+  .mb-tab { padding: 0 9px; font-size: var(--fs-base); }
 }
 
 /* ── Phones: the top layout uses the light slide-in menu ─────────────────────────────────────────────── */
@@ -118,7 +118,7 @@ html[data-menu] .sidebar::-webkit-scrollbar-thumb { background: #D5DACE; }
 }
 
 /* Brand line in the side menu: one line, small */
-html[data-menu] .sidebar-logo .brand small { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-menu] .sidebar-logo .brand small { font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html[data-menu] .sidebar-logo .brand > span:last-child { min-width: 0; }
 
 /* Company logo (Hayat globe) — same white tile in both layouts */
