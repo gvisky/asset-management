@@ -376,15 +376,38 @@
     wrap.insertBefore(bar, wrap.firstChild);
     document.documentElement.classList.add('has-megabar');
     const close = () => { bar.querySelectorAll('.mb-panel').forEach(p => { p.hidden = true; }); bar.querySelectorAll('button.mb-tab').forEach(b => b.setAttribute('aria-expanded', 'false')); };
-    bar.querySelectorAll('button.mb-tab').forEach((b) => b.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const p = document.getElementById('mb-p' + b.dataset.i); const open = p.hidden;
+    const show = (b) => {
+      const p = document.getElementById('mb-p' + b.dataset.i);
       close();
-      if (!open) return;
       p.hidden = false; b.setAttribute('aria-expanded', 'true');
       const r = b.getBoundingClientRect(), br = bar.getBoundingClientRect();
       p.style.left = Math.max(16, Math.min(r.left - br.left - 12, bar.clientWidth - p.offsetWidth - 16)) + 'px';
+    };
+    const hoverMode = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+    bar.querySelectorAll('button.mb-tab').forEach((b) => b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const p = document.getElementById('mb-p' + b.dataset.i);
+      if (p.hidden || hoverMode) show(b); else close();   // with a mouse a click never closes what hovering just opened
     }));
+    // Mouse: a panel opens when the pointer rests on its tab (120 ms, so passing over the bar opens nothing) and closes
+    // shortly after the pointer leaves both the tab and the panel (250 ms, time to move down into the panel).
+    // Touch screens and the keyboard keep click / Enter.
+    if (hoverMode) {
+      let openT = null, closeT = null;
+      const cancel = () => { clearTimeout(openT); clearTimeout(closeT); };
+      const later = () => { clearTimeout(openT); clearTimeout(closeT); closeT = setTimeout(close, 250); };
+      bar.querySelectorAll('button.mb-tab').forEach((b) => {
+        b.addEventListener('mouseenter', () => {
+          cancel();
+          const anyOpen = [...bar.querySelectorAll('.mb-panel')].some(x => !x.hidden);
+          openT = setTimeout(() => show(b), anyOpen ? 0 : 120);   // moving between tabs: switch at once
+        });
+        b.addEventListener('mouseleave', later);
+      });
+      // One-page tabs (a plain link): hovering them closes an open panel.
+      bar.querySelectorAll('a.mb-tab').forEach((a) => a.addEventListener('mouseenter', () => { cancel(); close(); }));
+      bar.querySelectorAll('.mb-panel').forEach((p) => { p.addEventListener('mouseenter', cancel); p.addEventListener('mouseleave', later); });
+    }
     document.addEventListener('click', (ev) => { if (!bar.contains(ev.target)) close(); });
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') close(); });
     const n = document.querySelector('#nav-alerts .nav-cnt'); if (n) setInboxCount(parseInt(n.textContent, 10) || 0);
