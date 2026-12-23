@@ -145,7 +145,7 @@
     const st = a.reuse_state || '', nx = NEXT[st];
     const inFlow = a.status === 'Stock';
     if (!inFlow && !itAdmin()) return '';
-    return `<div class="lc-box"><strong style="font-size:13.5px">♻ Stock &amp; disposal</strong>
+    return `<div class="lc-box"><strong style="font-size:14px">♻ Stock &amp; disposal</strong>
       ${inFlow ? `<span class="lc-pill ${st || 'none'}">${esc(LABEL[st])}${a.reuse_grade ? ' · grade ' + esc(a.reuse_grade) : ''}</span>${a.reuse_note ? ` <span class="text-muted text-sm">${esc(a.reuse_note)}</span>` : ''}` : ''}
       <span style="flex:1"></span>
       ${inFlow && canEdit && nx ? `<button class="btn btn-ghost btn-sm" id="lc-next">→ ${esc(LABEL[nx])}</button>` : ''}

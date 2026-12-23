@@ -177,7 +177,7 @@
   function rowHtml(r) {
     const a = r.rec || {}, srv = r.kind === 'server', old = r.kind === 'old';
     const num = r.vals[0] ? `<code style="font-size:12px;color:var(--brand)">${esc(r.vals[0])}</code>` : '<span class="text-muted">— no number</span>';
-    const codes = r.codes ? `<br><span class="text-muted" style="font-size:10.5px">${esc(r.codes)}</span>` : '';
+    const codes = r.codes ? `<br><span class="text-muted" style="font-size:11px">${esc(r.codes)}</span>` : '';
     const cat = r.vals[4] ? `<span class="badge ${srv ? 'sl-srv' : 'badge-office'}" style="font-size:10px">${esc(r.vals[4])}</span><br>` : '';
     const country = F.country(r), loc = F.loc(r);
     const label = r.vals[0] || a.hostname || a.brand_model || r.vals[2] || r.vals[1];
@@ -189,7 +189,7 @@
       <td>${cat}${esc(a.brand_model || r.vals[2] || r.vals[1]) || '—'}</td>
       <td class="text-muted text-sm">${srv ? `${esc(a.hostname) || '—'}${a.ip_address ? `<br>${esc(a.ip_address)}` : ''}` : esc(a.computer_no) || '—'}</td>
       <td>${country ? `<span class="badge badge-factory">${esc(country)}</span>` : '—'}${loc ? `<div style="margin-top:3px">${typeof locationBadge === 'function' ? locationBadge(loc) : esc(loc)}</div>` : ''}</td>
-      <td class="truncate" title="${esc(a.department || a.role || '')}">${esc(srv ? a.role : a.department) || '—'}${r.vals[9] ? `<br><span class="text-muted" style="font-size:10.5px">CC ${esc(r.vals[9])}</span>` : ''}</td>
+      <td class="truncate" title="${esc(a.department || a.role || '')}">${esc(srv ? a.role : a.department) || '—'}${r.vals[9] ? `<br><span class="text-muted" style="font-size:11px">CC ${esc(r.vals[9])}</span>` : ''}</td>
       <td>${a.user_locked ? '<span title="Locked — User/AD changed">🔒</span> ' : ''}${esc(a.user_name || (old ? r.vals[5] : '')) || '—'}<div class="text-muted text-sm">${esc(a.ad_name || (srv || old ? '' : r.vals[5])) || ''}${r.vals[6] ? ` · ${esc(r.vals[6])}` : ''}</div></td>
       <td class="text-muted text-sm">${esc(a.serial_no || r.vals[7]) || '—'}</td>
       <td>${r.rec && typeof statusBadge === 'function' ? statusBadge(a.status) : esc(r.vals[8]) || '—'}</td>

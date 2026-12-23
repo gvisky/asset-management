@@ -221,10 +221,10 @@ function emailHtml(p) {
   if (!e) return '—';
   const at = e.indexOf('@');
   if (!p.ad_seen_at || at < 0) return esc(e);
-  const second = p.ad_email && p.ad_email.toLowerCase() !== e.toLowerCase() ? `<div style="font-size:11.5px" title="Second email (AD list · Email Address)">✉ ${esc(p.ad_email)}</div>` : '';
+  const second = p.ad_email && p.ad_email.toLowerCase() !== e.toLowerCase() ? `<div style="font-size:12px" title="Second email (AD list · Email Address)">✉ ${esc(p.ad_email)}</div>` : '';
   return `<b style="color:var(--text, #111827)" title="AD account">${esc(e.slice(0, at))}</b>${esc(e.slice(at))}${second}`;
 }
-const managerLine = (p) => (p.ad_manager ? `<div class="text-muted" style="font-size:11.5px">↑ ${esc(p.ad_manager)}</div>` : '');
+const managerLine = (p) => (p.ad_manager ? `<div class="text-muted" style="font-size:12px">↑ ${esc(p.ad_manager)}</div>` : '');
 // Last seen, three sources side by side: AD logon · Intune check-in · Entra sign-in (latest over the person's
 // devices). Days since each — amber after 30, red after 90. Resource accounts (shared mailboxes) show nothing.
 function logonCell(p) {
@@ -752,7 +752,7 @@ async function openConfirm(id) {
       <td><b>${esc(a.code || '#' + a.id)}</b></td><td>${esc([a.type, a.model].filter(Boolean).join(' · '))}</td><td class="text-sm">${esc(a.serial || '—')}</td><td>${res(a.confirmation)}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="text-muted text-sm">No asset has this AD Name — the person will be asked to confirm they hold no company device.</p>'}
     <h4 style="margin:12px 0 4px">Phones &amp; tablets (Intune): ${d.mobiles.length}
-      <select class="form-control" id="mdc-pol" style="display:inline-block;width:auto;margin-left:8px;padding:3px 6px;font-size:12.5px">
+      <select class="form-control" id="mdc-pol" style="display:inline-block;width:auto;margin-left:8px;padding:3px 6px;font-size:13px">
         <option value="">Automatic — ${d.turkish ? 'Turkish name → company devices' : 'not Turkish → personal'}</option>
         <option value="company"${d.policy === 'company' ? ' selected' : ''}>Company phone / tablet — must confirm</option>
         <option value="personal"${d.policy === 'personal' ? ' selected' : ''}>Personal — shown only ("also signed in on")</option></select></h4>
@@ -786,7 +786,7 @@ async function makeConfirmLink(id) {
 <p>Dear ${esc(first || r.name)},</p>
 <p>IT keeps a record of the company devices registered to you${list.length ? ` (<b>${list.length}</b> device${list.length > 1 ? 's' : ''})` : ''}. Please take one minute to check the list and confirm.</p>
 <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td style="border-radius:6px;background:#1a56db">
-<a href="${esc(r.url)}" style="display:inline-block;padding:11px 22px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;background:#1a56db">✅ Check &amp; confirm my devices</a></td></tr></table>
+<a href="${esc(r.url)}" style="display:inline-block;padding:11px 22px;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;background:#1a56db">✅ Check &amp; confirm my devices</a></td></tr></table>
 <p style="font-size:13px;color:#475569">The page will ask for your work email (${esc([r.email, r.ad_email].filter(Boolean).join(' or '))}) to make sure it is you. The link is personal — please do not forward it — and works until <b>${esc(until)}</b>.</p>
 <p>Thank you,<br>${esc(r.sender)} — IT</p></div>`;
   const text = `Dear ${first || r.name},\n\nIT keeps a record of the company devices registered to you${list.length ? ` (${list.length})` : ''}. Please take one minute to check the list and confirm:\n\n${r.url}\n\nThe page will ask for your work email (${[r.email, r.ad_email].filter(Boolean).join(' or ')}) to make sure it is you. The link is personal — please do not forward it — and works until ${until}.\n\nThank you,\n${r.sender} — IT`;
@@ -877,7 +877,7 @@ function campaignMessage(url, name, expires, country) {
 <p>Dear colleagues,</p>
 <p>IT keeps a record of the company devices (laptops, phones, tablets …) registered to each of us. Please take one minute to check yours and confirm.</p>
 <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td style="border-radius:6px;background:#1a56db">
-<a href="${esc(url)}" style="display:inline-block;padding:11px 22px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;background:#1a56db">✅ Check &amp; confirm my devices</a></td></tr></table>
+<a href="${esc(url)}" style="display:inline-block;padding:11px 22px;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;background:#1a56db">✅ Check &amp; confirm my devices</a></td></tr></table>
 <p style="font-size:13px;color:#475569">Type your company email, check the list and press Confirm. Open until <b>${esc(until)}</b>.</p>
 <p>Thank you,<br>${esc(sender)} — IT</p></div>`;
   const text = `Dear colleagues,\n\nIT keeps a record of the company devices registered to each of us. Please take one minute to check yours and confirm:\n\n${url}\n\nType your company email, check the list and press Confirm. Open until ${until}.\n\nThank you,\n${sender} — IT`;
