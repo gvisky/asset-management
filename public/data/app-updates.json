@@ -1,6 +1,15 @@
 [
   {
     "date": "2026-12-23",
+    "title": "New look: Liquid Glass",
+    "items": [
+      "The menu, the page header, the top bar, the phone bottom bar and messages are now made of 'glass': the page shows softly through them as you scroll, with a bright edge and a gentle shine — on a calm colour wash behind the app.",
+      "Following Apple's Liquid Glass guidance, only the navigation is glass; tables, cards, forms and charts stay solid white so every number stays easy to read. Menus that open inside the glass bars stay almost solid for the same reason.",
+      "Turn it off in the avatar menu → 'Look: Liquid Glass' (this browser only). Computers set to 'Reduce transparency' or 'Increase contrast' get the solid look automatically; printing is unchanged."
+    ]
+  },
+  {
+    "date": "2026-12-23",
     "title": "Top bar menu opens on mouse hover",
     "items": [
       "Menu style 'top bar': rest the mouse on Home, End-user IT, Infrastructure or Admin and its panel opens — no click needed. Moving along the bar switches panels; moving away closes them. A quick pass over the bar opens nothing.",

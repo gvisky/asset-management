@@ -1,0 +1,127 @@
+/* Liquid Glass (Dec 2026) — html[data-glass="on"], switched in the avatar menu (js/shell.js, per browser, default on).
+   Follows Apple's Liquid Glass guidance and the web lessons around it:
+   • Glass only on the NAVIGATION layer that floats above the content: the side menu, the page header the content
+     scrolls under, the top bar + its panels, the avatar menu, the phone bottom bar, toasts. The CONTENT layer — cards,
+     tables, forms, charts — stays solid white so text keeps full contrast.
+   • No glass on glass; few glass surfaces (blur costs GPU).
+   • A calm, colourful ground behind everything so the glass has something to "pick up".
+   • Legibility first: dark text on bright glass, a specular top edge + soft shadow to separate layers, and an opaque
+     fallback for "Reduce transparency", "Increase contrast", printing and browsers without backdrop-filter. */
+
+html[data-glass="on"] {
+  --glass-tint: rgba(255, 255, 255, .56);          /* light glass */
+  --glass-tint-strong: rgba(255, 255, 255, .74);   /* panels with lots of text */
+  --glass-dark: rgba(27, 27, 58, .84);             /* top bar (ink) */
+  --glass-blur: blur(22px) saturate(175%);
+  --glass-edge: rgba(255, 255, 255, .70);          /* bright rim */
+  --glass-line: rgba(31, 30, 29, .07);             /* hairline that separates glass from content */
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .12) 38%, rgba(255, 255, 255, 0) 60%);
+  --glass-spec: inset 0 1px 0 rgba(255, 255, 255, .90), inset 0 -1px 0 rgba(255, 255, 255, .25);
+  --glass-shadow: 0 1px 2px rgba(31, 30, 29, .05), 0 12px 36px rgba(31, 30, 29, .10);
+  --menu-hover: rgba(255, 255, 255, .62);
+}
+
+/* ── The ground: soft light washes (forest, sky, sand) behind the whole app ─────────────────────────────── */
+html[data-glass="on"] body {
+  background:
+    radial-gradient(1100px 620px at 8% -8%, rgba(47, 125, 87, .16), transparent 60%),
+    radial-gradient(900px 600px at 100% 0%, rgba(43, 95, 217, .13), transparent 58%),
+    radial-gradient(900px 700px at 70% 110%, rgba(242, 193, 78, .16), transparent 60%),
+    #EEF0EA;
+  background-attachment: fixed;
+}
+
+/* ── Glass surfaces ─────────────────────────────────────────────────────────────────────────────────────── */
+html[data-glass="on"] .sidebar,
+html[data-glass="on"] .topbar,
+html[data-glass="on"] .bb,
+html[data-glass="on"] .megabar {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* Side menu (layout B: floating card; phones: slide-in menu) */
+html[data-glass="on"] .sidebar {
+  background: var(--glass-sheen), var(--glass-tint);
+  border-color: var(--glass-edge) !important;
+  box-shadow: var(--glass-spec), var(--glass-shadow) !important;
+}
+/* Links: a liquid pill on hover; the selected page a tinted pill with a highlight on its top edge */
+html[data-glass="on"] .sidebar .nav-link { transition: background .2s, box-shadow .2s, color .2s; }
+html[data-glass="on"] .sidebar .nav-link:hover { background: rgba(255, 255, 255, .70); box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(31, 30, 29, .06); }
+html[data-glass="on"] .sidebar .nav-link.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 55%), var(--menu-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 14px color-mix(in srgb, var(--menu-accent) 35%, transparent);
+}
+
+/* Page header: the content scrolls under it */
+html[data-glass="on"] .topbar {
+  background: rgba(250, 249, 245, .58) !important;
+  border-bottom: 1px solid var(--glass-line) !important;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .6);
+}
+
+/* Layout C: dark glass top bar + light glass panels */
+html[data-glass="on"][data-menu="top"] .megabar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, 0) 60%), var(--glass-dark);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .10), 0 6px 24px rgba(27, 27, 58, .18);
+}
+/* The panels open INSIDE the glass bars, and a browser cannot blur the page through two glass layers ("no glass on
+   glass") — so they are nearly solid, with the glass sheen, rim and depth, and stay fully readable. */
+html[data-glass="on"] .mb-panel {
+  background: var(--glass-sheen), rgba(255, 255, 255, .97);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-spec), 0 22px 56px rgba(27, 27, 58, .22), 0 2px 8px rgba(27, 27, 58, .08);
+}
+html[data-glass="on"] .mb-item:hover, html[data-glass="on"] .mb-item:focus-visible, html[data-glass="on"] .mb-item.on {
+  background: rgba(255, 255, 255, .78); box-shadow: inset 0 1px 0 #fff, 0 1px 4px rgba(27, 27, 58, .08);
+}
+html[data-glass="on"] .mb-ic { background: rgba(255, 231, 224, .85); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8); }
+
+/* Avatar menu, phone bottom bar */
+html[data-glass="on"] .uc-menu {
+  background: var(--glass-sheen), rgba(255, 255, 255, .97);
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-spec), 0 16px 40px rgba(31, 30, 29, .18);
+}
+html[data-glass="on"] .bb {
+  background: var(--glass-sheen), rgba(255, 255, 255, .66);
+  border-top-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 -6px 24px rgba(31, 30, 29, .08);
+}
+
+/* Toasts: tinted glass that keeps the message colour */
+html[data-glass="on"] .toast {
+  -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 10px 30px rgba(31, 30, 29, .20);
+  border: 1px solid rgba(255, 255, 255, .28);
+}
+
+/* Dialogs: the dialog itself stays solid (content); the page behind it is softly blurred */
+html[data-glass="on"] .modal-overlay.open {
+  -webkit-backdrop-filter: blur(6px) saturate(120%); backdrop-filter: blur(6px) saturate(120%);
+}
+
+/* Content stays solid — cards a touch lifted from the coloured ground */
+html[data-glass="on"] .card, html[data-glass="on"] .kpi, html[data-glass="on"] .stat-card {
+  box-shadow: 0 1px 2px rgba(31, 30, 29, .04), 0 6px 18px rgba(31, 30, 29, .05);
+}
+
+/* ── Opaque fallbacks: no backdrop-filter support, "Reduce transparency", "Increase contrast", print ───────── */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-glass="on"] { --glass-tint: #ffffff; --glass-tint-strong: #ffffff; --glass-dark: #1B1B3A; }
+  html[data-glass="on"] .topbar { background: #faf9f5 !important; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-glass="on"] { --glass-tint: #ffffff; --glass-tint-strong: #ffffff; --glass-dark: #1B1B3A; --glass-sheen: linear-gradient(#fff0, #fff0); }
+  html[data-glass="on"] .sidebar, html[data-glass="on"] .topbar, html[data-glass="on"] .mb-panel, html[data-glass="on"] .uc-menu,
+  html[data-glass="on"] .bb, html[data-glass="on"] .megabar, html[data-glass="on"] .toast, html[data-glass="on"] .modal-overlay.open {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  html[data-glass="on"] .topbar { background: #faf9f5 !important; }
+  html[data-glass="on"] body { background: #EEF0EA; }
+}
+@media print {
+  html[data-glass="on"] body { background: #fff; }
+  html[data-glass="on"] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
