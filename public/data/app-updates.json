@@ -1,5 +1,15 @@
 [
   {
+    "date": "2026-12-24",
+    "title": "Leavers: search, two columns, Computer No",
+    "items": [
+      "Search box: find a person by name (with or without accents), email, department, computer no, serial or asset code. A search also finds people who are already cleared.",
+      "On a wide screen the people are shown in two columns, so you scroll about half as much.",
+      "Each PC line now shows the Computer No next to the serial, also for laptops already returned.",
+      "Fixed: the same Intune / Entra device was listed again after every device upload, and its 'wiped' tick was lost. Each device is now one line and keeps its tick. A device that is no longer in the uploaded list ticks itself."
+    ]
+  },
+  {
     "date": "2026-12-23",
     "title": "New look: Liquid Glass",
     "items": [

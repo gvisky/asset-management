@@ -5,7 +5,8 @@
    What to get back / switch off (one row each in leaver_items, remembered):
      asset:<id>    every asset they hold — done automatically when it is returned (e-signed return) or
                    given to someone else; the date counts for the 7-day recovery KPI
-     device:<id>   their Intune / Entra devices — tick when wiped / retired
+     device:<key>  their Intune / Entra devices — tick when wiped / retired. The key is the device's own (device_key,
+                   else name + serial), never the row id: rows get new ids with every upload
      m365          a Microsoft 365 licence (from the uploaded Active users report) — tick when removed,
                    done automatically when the next report shows no licence
      ad            their AD account — done automatically when they are not in the latest AD list
@@ -32,11 +33,19 @@ const localPart = (e) => String(e || '').split('@')[0].trim().toLowerCase();
 const plusDays = (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
 const today = () => new Date().toISOString().slice(0, 10);
 
+const deviceItem = (d) => 'device:' + (String(d.device_key || '').trim() || [d.name, d.serial_no].map(x => String(x || '').trim().toLowerCase()).filter(Boolean).join('|') || `#${d.id}`).slice(0, 70);
+const deviceLabel = (d) => `Intune / Entra: ${d.name || ''} · ${d.model || d.os || ''} — wipe / retire`.trim();
+// A PC without a Computer No shows "—" (something to fill in); a screen or a dock never has one.
+const assetLabel = (a) => {
+  const cn = String(a.computer_no || '').trim(), pc = /laptop|notebook|desktop|workstation|\bpc\b/i.test(a.asset_type || '');
+  return `${a.asset_type || 'Asset'} ${a.brand_model || ''} · ${a.asset_s4 || a.asset_code || '#' + a.id} · SN ${a.serial_no || '—'}${cn || pc ? ` · Computer No ${cn || '—'}` : ''}`.replace(/\s+/g, ' ').trim();
+};
+
 /** Build (and remember) the checklist of the given people; returns them with their items. */
 async function checklists(people) {
   if (!people.length) return [];
   const adLast = (await get("SELECT value FROM app_meta WHERE key = 'ad_last_import'") || {}).value || null;
-  const assets = await all(`SELECT id, asset_s4, asset_code, asset_type, brand_model, serial_no, user_name, ad_name, status, country
+  const assets = await all(`SELECT id, asset_s4, asset_code, asset_type, brand_model, serial_no, computer_no, user_name, ad_name, status, country
       FROM assets WHERE deleted_at IS NULL AND (TRIM(COALESCE(user_name, '')) <> '' OR TRIM(COALESCE(ad_name, '')) <> '')`);
   const byAd = new Map(), byName = new Map();
   for (const a of assets) {
@@ -45,8 +54,16 @@ async function checklists(people) {
   }
   const ids = people.map(p => p.id);
   const ph = ids.map(() => '?').join(',');
-  const devices = await all(`SELECT id, name, os, model, serial_no, person_id FROM devices WHERE person_id IN (${ph})`, ids).catch(() => []);
+  const devices = await all(`SELECT id, device_key, name, os, model, serial_no, person_id FROM devices WHERE person_id IN (${ph})`, ids).catch(() => []);
+  const anyDevice = !!(await get('SELECT 1 AS x FROM devices LIMIT 1').catch(() => null));      // an emptied list is not "all wiped"
   const items = await all(`SELECT * FROM leaver_items WHERE person_id IN (${ph})`, ids);
+  // Returned assets, for lines remembered before the Computer No was part of the text.
+  const oldIds = [...new Set(items.filter(i => i.item.startsWith('asset:') && !/ · Computer No /.test(i.label)).map(i => Number(i.item.slice(6))).filter(Boolean))];
+  const oldAssets = new Map();
+  for (let i = 0; i < oldIds.length; i += 500) {
+    const part = oldIds.slice(i, i + 500);
+    for (const a of await all(`SELECT id, asset_s4, asset_code, asset_type, brand_model, serial_no, computer_no FROM assets WHERE id IN (${part.map(() => '?').join(',')})`, part)) oldAssets.set(a.id, a);
+  }
   const returns = await all(`SELECT asset_id, person_id, MAX(signed_at) AS at, MAX(id) AS doc_id FROM asset_docs WHERE kind = 'return' AND person_id IN (${ph}) GROUP BY asset_id, person_id`, ids);
   const m365 = new Map((await all('SELECT upn, licensed, products FROM m365_users')).map(r => [r.upn, r]));
   const stmts = [];
@@ -63,19 +80,40 @@ async function checklists(people) {
         stmts.push({ sql: 'INSERT OR IGNORE INTO leaver_items (person_id, item, label, due_date) VALUES (?, ?, ?, ?)', args: [p.id, item, label, due] }); }
       if (auto && !row.done_at) { row.done_at = auto.at; row.done_by = auto.by; row.note = auto.note || row.note;
         stmts.push({ sql: 'UPDATE leaver_items SET done_at = ?, done_by = ?, note = ? WHERE person_id = ? AND item = ? AND done_at IS NULL', args: [auto.at, auto.by, row.note, p.id, item] }); }
-      list.push({ ...row, label: row.label || label });
+      if (label && row.label !== label) { row.label = label;
+        stmts.push({ sql: 'UPDATE leaver_items SET label = ? WHERE person_id = ? AND item = ?', args: [label, p.id, item] }); }
+      list.push({ ...row });
       have.delete(item);
     };
     // Assets held now, and assets on the list that are no longer held (returned / reassigned).
-    for (const a of mine.values()) add(`asset:${a.id}`, `${a.asset_type || 'Asset'} ${a.brand_model || ''} · ${a.asset_s4 || a.asset_code || '#' + a.id} · SN ${a.serial_no || '—'}`.replace(/\s+/g, ' ').trim(), null);
+    for (const a of mine.values()) add(`asset:${a.id}`, assetLabel(a), null);
     for (const [item, row] of [...have]) {
       if (!item.startsWith('asset:')) continue;
       const aid = Number(item.slice(6));
       const ret = returns.find(r => r.asset_id === aid && r.person_id === p.id);
-      add(item, row.label, ret ? { at: String(ret.at).slice(0, 19), by: 'e-signed return', note: `PDF #${ret.doc_id}` }
+      add(item, oldAssets.has(aid) ? assetLabel(oldAssets.get(aid)) : row.label, ret ? { at: String(ret.at).slice(0, 19), by: 'e-signed return', note: `PDF #${ret.doc_id}` }
         : { at: new Date().toISOString().slice(0, 19).replace('T', ' '), by: 'system', note: 'no longer assigned to them' });
     }
-    for (const d of devices.filter(x => x.person_id === p.id)) add(`device:${d.id}`, `Intune / Entra: ${d.name || ''} · ${d.model || d.os || ''} — wipe / retire`.trim(), null);
+    const live = new Map(devices.filter(x => x.person_id === p.id).map(d => [deviceItem(d), d]));
+    const sameText = (label) => [...live].filter(([, d]) => deviceLabel(d) === label);
+    const remove = (item) => { have.delete(item); stmts.push({ sql: 'DELETE FROM leaver_items WHERE person_id = ? AND item = ?', args: [p.id, item] }); };
+    // Lines of earlier uploads that are the same device: one line stays, and a tick made on a copy is kept.
+    const carry = new Map(), gone = new Map();
+    for (const [item, row] of [...have]) {
+      if (!item.startsWith('device:') || live.has(item)) continue;
+      const same = sameText(row.label);
+      if (same.length) { if (same.length === 1 && row.done_at && row.done_by !== 'system') carry.set(same[0][0], row); remove(item); }
+      else if (gone.has(row.label)) { const k = gone.get(row.label); if (row.done_at && !have.get(k).done_at) { remove(k); gone.set(row.label, item); } else remove(item); }
+      else gone.set(row.label, item);
+    }
+    for (const [item, d] of live) {
+      const row = have.get(item), old = carry.get(item);
+      // Ticked by the system because it had left the list, and now it is back: open again.
+      if (row && row.done_at && row.done_by === 'system') { row.done_at = null; row.done_by = ''; row.note = '';
+        stmts.push({ sql: "UPDATE leaver_items SET done_at = NULL, done_by = '', note = '' WHERE person_id = ? AND item = ?", args: [p.id, item] }); }
+      add(item, deviceLabel(d), old ? { at: old.done_at, by: old.done_by, note: old.note } : null);
+    }
+    if (anyDevice) for (const item of gone.values()) add(item, have.get(item).label, { at: new Date().toISOString().slice(0, 19).replace('T', ' '), by: 'system', note: 'not in the latest Intune / Entra list for them' });
     const lic = m365.get(String(p.email || '').toLowerCase());
     if (lic && lic.licensed) add('m365', `Microsoft 365 licence: ${lic.products || 'licensed'} — remove`, null);
     else if (have.has('m365') || (lic && !lic.licensed)) add('m365', 'Microsoft 365 licence — remove', { at: new Date().toISOString().slice(0, 19).replace('T', ' '), by: 'system', note: 'no licence in the latest report' });
