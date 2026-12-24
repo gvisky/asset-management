@@ -421,6 +421,30 @@ test('Assets "By user": a laptop just returned to Stock is at the top of "Last u
   assert.equal(first.assets.find(a => a.id === c.json.id).status, 'Stock');
 });
 
+test('Leavers: Computer No on the line, one line per device after every upload, ticks are kept', async () => {
+  const pid = Number(app.sql("INSERT INTO personnel (country, display_name, email, status) VALUES ('Vietnam', 'Dup Leaver', 'dupleaver@hayat.com.tr', 'to be delete')").lastInsertRowid);
+  const a = await admin.post('/api/assets', { country: 'Vietnam', brand_model: 'E14', serial_no: 'TEST-LV-1', computer_no: 'VNTEST0256', user_name: 'Dup Leaver', ad_name: 'dupleaver', asset_type: 'Laptop' });
+  assert.equal(a.status, 201, a.text);
+  // What the old version left behind: a line per upload, one of them ticked by IT; and a device that is gone.
+  const old = (id, label, by) => app.sql('INSERT INTO leaver_items (person_id, item, label, due_date, done_at, done_by) VALUES (?, ?, ?, ?, ?, ?)', pid, 'device:' + id, label, '2026-12-01', by ? '2026-12-02 08:00:00' : null, by || '');
+  const PC = 'Intune / Entra: VNTEST0256 · 21JK — wipe / retire', PHONE = 'Intune / Entra: Dup phone · iPhone — wipe / retire', GONE = 'Intune / Entra: Old tablet · iPad — wipe / retire';
+  old(900001, PC); old(900002, PC, 'viet'); old(900003, PHONE); old(900004, PHONE); old(900005, GONE); old(900006, GONE);
+  const upload = () => { app.sql('DELETE FROM devices WHERE person_id = ?', pid);
+    for (const [k, n, m] of [['K-PC', 'VNTEST0256', '21JK'], ['K-PH', 'Dup phone', 'iPhone']]) app.sql('INSERT INTO devices (device_key, name, model, person_id, country) VALUES (?, ?, ?, ?, ?)', k, n, m, pid, 'Vietnam'); };
+  const items = async () => (await admin.get('/api/leavers')).json.list.find(p => p.id === pid).items;
+  for (let i = 0; i < 3; i++) {
+    upload(); const it = await items();
+    assert.match(it.find(x => x.item === 'asset:' + a.json.id).label, /SN TEST-LV-1 · Computer No VNTEST0256$/);
+    const dev = it.filter(x => x.item.startsWith('device:'));
+    assert.equal(dev.length, 3, JSON.stringify(dev));
+    assert.equal(dev.find(x => x.label === PC).done_by, 'viet', 'the tick made on a copy is kept');
+    assert.equal(dev.find(x => x.label === PHONE).done_at, null);
+    assert.equal(dev.find(x => x.label === GONE).done_by, 'system');
+  }
+  assert.equal((await admin.post(`/api/leavers/${pid}/item`, { item: 'device:K-PH', done: true })).status, 200);
+  upload(); assert.ok((await items()).find(x => x.label === PHONE).done_at, 'still ticked after the next upload');
+});
+
 // Last: switches "two-step login required" on, then off again.
 test('two-step login required: a password alone cannot add a phone unless IT opened the set-up', async () => {
   const u = await admin.post('/api/users', { username: 'needs_mfa', password: 'mfa-pass-1', role: 'viewer' });

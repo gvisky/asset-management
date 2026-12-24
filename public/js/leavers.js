@@ -1,7 +1,7 @@
 /* 🚪 Leavers — return checklist per person + 7-day recovery (routes/leavers.js). */
 
 const lvEsc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let lvData = null, lvCountry = '', lvShow = 'open';
+let lvData = null, lvCountry = '', lvShow = 'open', lvQ = new URLSearchParams(location.search).get('q') || '';
 // App status vs AD (routes/leavers.js → lib/ad-check.js): a person whose app status and AD do not agree is always shown.
 const lvMismatch = (p) => !!(p.ad_check && ['bad', 'warn', 'info'].includes(p.ad_check.level));
 
@@ -16,7 +16,6 @@ function renderLeavers() {
   const d = lvData;
   const countries = [...new Set(d.list.map(p => p.country || 'Unknown'))];
   const inC = (p) => !lvCountry || (p.country || 'Unknown') === lvCountry;
-  const list = d.list.filter(inC).filter(p => lvShow === 'all' || (lvShow === 'ad' ? lvMismatch(p) : (!p.cleared || lvMismatch(p))));
   // Recovery tiles per country
   const rec = d.recovery;
   const totalDue = Object.values(rec).reduce((t, r) => t + r.due, 0), totalOn = Object.values(rec).reduce((t, r) => t + r.onTime, 0);
@@ -33,14 +32,37 @@ function renderLeavers() {
         <div class="text-muted text-sm">people not cleared · assets not returned</div></div>
     </div>
     <div class="lv-bar">
+      <input type="search" id="lv-q" class="form-control lv-search" placeholder="Name, email, computer no, serial…" aria-label="Search leavers" autocomplete="off" value="${lvEsc(lvQ)}" oninput="lvQ=this.value;renderLeaverList()">
       <button class="pill${!lvCountry ? ' on' : ''}" onclick="lvCountry='';renderLeavers()">All countries</button>
       ${countries.map(c => `<button class="pill${lvCountry === c ? ' on' : ''}" onclick="lvCountry=${jsArg(c)};renderLeavers()">${lvEsc(c)} <b>${d.list.filter(p => (p.country || 'Unknown') === c && !p.cleared).length}</b></button>`).join('')}
       <button class="pill${lvShow === 'ad' ? ' on' : ''}" onclick="lvShow=lvShow==='ad'?'open':'ad';renderLeavers()" title="People whose status here and the latest AD list do not agree">🔁 App ≠ AD <b>${d.list.filter(inC).filter(lvMismatch).length}</b></button>
-      <span style="flex:1"></span>
+      <span style="flex:1"></span><span class="text-muted text-sm" id="lv-count" role="status"></span>
       <label class="text-sm"><input type="checkbox" ${lvShow === 'all' ? 'checked' : ''} onchange="lvShow=this.checked?'all':'open';renderLeavers()"> show cleared</label>
     </div>
-    ${list.length ? list.map(personCard).join('') : '<div class="card"><div class="card-body empty-state">No leaver with something still to return 🎉</div></div>'}`;
+    <div id="lv-list"></div>`;
+  renderLeaverList();
 }
+
+// "Ngân Lưu" is found by "ngan luu", in any word order.
+const lvPlain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+const lvCols = () => (window.innerWidth >= 1200 ? 2 : 1);
+
+/* The people only (the search box stays as it is while you type). A search looks at everybody, cleared people too. */
+function renderLeaverList() {
+  const box = document.getElementById('lv-list'); if (!box) return;
+  const words = lvPlain(lvQ).split(/\s+/).filter(Boolean);
+  const text = (p) => lvPlain([p.display_name, p.email, p.ad_sam, p.department, p.position, p.country, p.status_label, ...p.items.map(i => i.label)].join(' '));
+  const list = lvData.list.filter(p => !lvCountry || (p.country || 'Unknown') === lvCountry)
+    .filter(p => (lvShow === 'ad' ? lvMismatch(p) : lvShow === 'all' || words.length || !p.cleared || lvMismatch(p)))
+    .filter(p => { const t = words.length ? text(p) : ''; return words.every(w => t.includes(w)); });
+  document.getElementById('lv-count').textContent = `${list.length} ${list.length === 1 ? 'person' : 'people'}`;
+  if (!list.length) { box.innerHTML = `<div class="card"><div class="card-body empty-state">${words.length ? `Nobody found for “${lvEsc(lvQ.trim())}”` : 'No leaver with something still to return 🎉'}</div></div>`; return; }
+  // Each person goes to the shorter column, so a long checklist leaves no hole next to it.
+  const cols = Array.from({ length: list.length > 1 ? lvCols() : 1 }, () => ({ h: 0, html: '' }));
+  for (const p of list) { const c = cols.reduce((a, b) => (b.h < a.h ? b : a)); c.html += personCard(p); c.h += 4 + Math.max(1, p.items.length); }
+  box.className = 'lv-cols'; box.innerHTML = cols.map(c => `<div>${c.html}</div>`).join('');
+}
+{ let was = lvCols(); window.addEventListener('resize', () => { if (lvData && lvCols() !== was) { was = lvCols(); renderLeaverList(); } }); }
 
 function personCard(p) {
   const due = p.days_left == null ? '' : p.days_left > 0 ? `leaves in ${p.days_left} day${p.days_left === 1 ? '' : 's'}` : p.days_left === 0 ? 'leaves today' : `left ${-p.days_left} day${p.days_left === -1 ? '' : 's'} ago`;
@@ -49,7 +71,7 @@ function personCard(p) {
     <div class="lv-head"><div><b>${lvEsc(p.display_name)}</b> <span class="text-muted text-sm">${lvEsc(p.email || '')}</span>
       <div class="text-muted text-sm">${lvEsc(p.country || '')}${p.department ? ' · ' + lvEsc(p.department) : ''}${p.position ? ' · ' + lvEsc(p.position) : ''}</div>
       ${lvAdLine(p)}</div>
-      <div style="text-align:right">${p.leaving_date ? `<div><b>${lvEsc(p.leaving_date)}</b></div>` : ''}<div class="text-sm" style="color:${late ? '#dc2626' : '#64748b'}">${lvEsc(due)}${p.status && p.status !== 'Active' ? ' · ' + lvEsc(p.status_label || p.status) : ''}</div>
+      <div style="text-align:right">${p.leaving_date ? `<div><b>${lvEsc(p.leaving_date)}</b></div>` : ''}<div class="text-sm" style="color:${late ? '#dc2626' : '#64748b'}">${[due, p.status && p.status !== 'Active' ? p.status_label || p.status : ''].filter(Boolean).map(lvEsc).join(' · ')}</div>
         ${p.cleared ? '<span class="badge badge-active">✓ cleared</span>' : `<span class="badge ${late ? 'badge-broken' : 'badge-stock'}">${p.open} open</span>`}</div></div>
     <div class="lv-items">${p.items.length ? p.items.map(i => itemRow(p, i)).join('') : '<div class="text-muted text-sm">Nothing assigned to this person.</div>'}</div></div>`;
 }
