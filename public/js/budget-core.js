@@ -202,7 +202,12 @@
       const finance = parseFinanceRows(read(sap.name), { fileName });
       if (finance) {
         if (!finance.length) throw new Error('No IT postings (PIC = IT) found in ' + (fileName || 'file') + ' — sheet "SAP data".');
-        return { items: [], finance, sheets: [sap.name], source: 'finance' };
+        // What each budget line is for, and Finance's comments, are on two other sheets. Nothing else is read:
+        // hidden sheets of this file can hold other departments' salary data.
+        const used = [sap.name], other = (key) => { const sh = sheets.find(x => norm(x.name) === key); if (!sh) return null; try { return read(sh.name); } catch (e) { return null; } };
+        if (addBudgetNotes(finance, other('opex budget'))) used.push('Opex Budget');
+        if (addComments(finance, other('summary by department'))) used.push('Summary');
+        return { items: [], finance, sheets: used, source: 'finance' };
       }
     }
     return Object.assign(parseWorkbook(sheets, read, fileName), { source: 'turkey' });
@@ -215,13 +220,46 @@
   const FIN_COLS = {
     'period': 'period', 's4 gl': 's4_gl', 'cost element': 'local_gl', 'cost element descr': 'gl_desc',
     's4 cost center': 's4_cc', 'cost center': 'cc', 'co object name': 'cc_name', 'document type': 'doc_type',
-    'document number': 'doc_no', 'posting date': 'posting_date', 'document header text': 'header_text',
+    'document number': 'doc_no', 'document date': 'doc_date', 'posting date': 'posting_date', 'document header text': 'header_text',
     'reference': 'reference', 'currency': 'currency', 'value in obj crcy': 'amount', 'val coarea crcy': 'usd',
     'name': 'text', 'order': 'io', 'cost element type': 'cost_type', 'new cost element group': 'cost_group',
     'pl criteria': 'pl_criteria', 'department': 'department', 'year': 'year', 'group v r': 'group_vr',
     'io name': 'io_name', 'review note': 'review_note', 'type of expense': 'expense_type', 'pic': 'pic',
     'budget actual': 'kind',
   };
+  // Header row with all the wanted columns → { row, col: { header: index } }.
+  function findHeader(rows, need) {
+    for (let h = 0; h < Math.min(12, (rows || []).length); h++) {
+      const col = {}; (rows[h] || []).forEach((v, i) => { const k = norm(v); if (k && col[k] === undefined) col[k] = i; });
+      if (need.every(k => col[k] !== undefined)) return { row: h, col };
+    }
+    return null;
+  }
+  // Sheet "Opex Budget": the explanation of each line → text of the budget rows.
+  function addBudgetNotes(fin, rows) {
+    const h = findHeader(rows, ['pic', 'cc', 'type of expenses', 'explanation']); if (!h) return 0;
+    const by = {}; let n = 0;
+    for (const r of rows.slice(h.row + 1)) {
+      const t = String(r[h.col.explanation] == null ? '' : r[h.col.explanation]).split(/[\r\n]+/).map(txt).filter(x => x && x !== '0').join(' · ');
+      if (norm(r[h.col.pic]) !== 'it' || !t) continue;
+      const k = txt(r[h.col.cc]) + '|' + norm(r[h.col['type of expenses']]); by[k] = by[k] ? by[k] + ' · ' + t : t;
+    }
+    for (const p of fin) if (p.kind === 'Budget' && !p.text) { const t = by[p.cc + '|' + norm(p.expense_type)]; if (t) { p.text = t; n++; } }
+    return n;
+  }
+  // Sheet "Summary_By Department" (IT rows): Finance's comment per cost type → rows of kind "Note" (no amount).
+  function addComments(fin, rows) {
+    const h = findHeader(rows, ['dept', 'new account hiyerarcy', 'comments actions']); if (!h || !fin.length) return 0;
+    const base = fin.find(p => p.kind === 'Actual') || fin[0]; let n = 0;
+    for (const r of rows.slice(h.row + 1)) {
+      if (norm(r[h.col.dept]) !== 'it') continue;
+      const c = [r[h.col['comments actions']], h.col['ftm comment'] === undefined ? '' : r[h.col['ftm comment']]]
+        .filter(x => typeof x === 'string').map(x => x.split(/[\r\n]+/).map(txt).filter(Boolean).join(' · ')).filter(Boolean).join(' · ');
+      if (!c) continue;
+      fin.push({ country: base.country, year: base.year, period: 0, kind: 'Note', currency: base.currency, amount: 0, usd: 0, cost_type: txt(r[h.col['new account hiyerarcy']]), text: c }); n++;
+    }
+    return n;
+  }
   const xlDate = (v) => {
     if (typeof v === 'number' && v > 20000 && v < 80000) {
       const d = new Date(Math.round((v - 25569) * 86400000));
@@ -246,9 +284,9 @@
       const r = rows[i] || [];
       if (norm(get(r, 'pic')) !== 'it') continue;
       const kindRaw = norm(get(r, 'kind'));
-      const kind = kindRaw === 'budget' ? 'Budget' : kindRaw === 'actual' ? 'Actual' : kindRaw ? 'Adj' : 'Actual';
-      const period = Math.floor(Number(get(r, 'period')) || 0);
-      if (period < 1 || period > 12) continue;
+      const kind = kindRaw === 'budget' ? 'Budget' : kindRaw === 'actual' ? 'Actual' : /^(forecast|fct|fcst)$/.test(kindRaw) ? 'Forecast' : kindRaw ? 'Adj' : 'Actual';
+      const period = Math.floor(Number(get(r, 'period')) || 0);     // a forecast is one row for "1-12" → 0 = whole year
+      if (!(period >= 1 && period <= 12) && !(kind === 'Forecast' && period === 0)) continue;
       const country = countryOf(get(r, 'group_vr')) || countryOf(get(r, 'cc')) || countryOf(ctx.fileName || '');
       if (!country) continue;
       out.push({
@@ -256,6 +294,7 @@
         s4_gl: txt(get(r, 's4_gl')), local_gl: txt(get(r, 'local_gl')), gl_desc: txt(get(r, 'gl_desc')),
         s4_cc: txt(get(r, 's4_cc')), cc: txt(get(r, 'cc')), cc_name: txt(get(r, 'cc_name')),
         doc_type: txt(get(r, 'doc_type')), doc_no: txt(get(r, 'doc_no')), posting_date: xlDate(get(r, 'posting_date')),
+        doc_date: xlDate(get(r, 'doc_date')), reference: txt(get(r, 'reference')), io: txt(get(r, 'io')),
         header_text: txt(get(r, 'header_text')), text: txt(get(r, 'text')), currency: txt(get(r, 'currency')) || 'VND',
         amount: r2(get(r, 'amount')), usd: r2(get(r, 'usd')),
         cost_type: txt(get(r, 'cost_type')), cost_group: txt(get(r, 'cost_group')), pl_criteria: txt(get(r, 'pl_criteria')),

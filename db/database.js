@@ -725,7 +725,8 @@ async function initSchema() {
     -- PIC = IT): the same SAP postings as the Turkey B-F report, but with the local GL
     -- hierarchy. One row per posting (kind Actual / Adj) or budget line per month
     -- (kind Budget). amount = local currency (VND); usd = Finance's USD (budget rows
-    -- converted at the file's average actual rate, usd_calc = 1).
+    -- converted at the file's average actual rate, usd_calc = 1). Kind Forecast / Note: period 0 = whole year.
+    -- reference = the supplier's invoice number, io = internal order.
     CREATE TABLE IF NOT EXISTS fin_posting (
       id           INTEGER PRIMARY KEY AUTOINCREMENT,
       country      TEXT    NOT NULL DEFAULT '',
@@ -814,6 +815,8 @@ async function initSchema() {
 
 // Add new columns to existing databases without losing data.
 async function migrate() {
+  const fcols = (await backend.all('PRAGMA table_info(fin_posting)')).map(c => c.name);
+  for (const c of ['doc_date', 'reference', 'io']) if (!fcols.includes(c)) await backend.run(`ALTER TABLE fin_posting ADD COLUMN ${c} TEXT DEFAULT ''`);
   const cols = (await backend.all('PRAGMA table_info(assets)')).map(c => c.name);
   if (!cols.includes('deleted_at')) await backend.run('ALTER TABLE assets ADD COLUMN deleted_at TEXT DEFAULT NULL');
   if (!cols.includes('deleted_by')) await backend.run('ALTER TABLE assets ADD COLUMN deleted_by TEXT DEFAULT NULL');
