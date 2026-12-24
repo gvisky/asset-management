@@ -26,7 +26,7 @@ const KIND_LABEL = {
 const OCS = ['CAPEX', 'OPEX'];
 
 let DATA = { items: [], glMap: {}, meta: { years: [], sources: [] } };
-const st = Object.assign({ finCur: 'usd', finOpen: [], finTab: 'items', finBy: 'line', finMonth: '', finCc: '', finLine: '', finType: '', groups: ['pyp'], yoyDiff: false, yoyOpen: [], year: 0, country: '', period: 'fy', pyp: 's4', oc: '', q: '', group: 'pyp', cols: 'sum', ek: true, hideZero: false },
+const st = Object.assign({ finCur: 'usd', finOpen: [], finTab: 'items', finBy: 'gl', finGl: '', finMonth: '', finCc: '', finLine: '', finType: '', groups: ['pyp'], yoyDiff: false, yoyOpen: [], year: 0, country: '', period: 'fy', pyp: 's4', oc: '', q: '', group: 'pyp', cols: 'sum', ek: true, hideZero: false },
   (() => { try { return JSON.parse(localStorage.getItem('budget.v2') || '{}'); } catch (e) { return {}; } })());
 if (!Array.isArray(st.groups)) st.groups = st.group && st.group !== 'none' ? [st.group] : [];
 delete st.group; delete st.sel;

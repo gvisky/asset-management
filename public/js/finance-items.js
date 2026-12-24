@@ -11,7 +11,7 @@
   const plain = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
   // [pattern on the text without accents, item, supplier]. First match wins.
   const RULES = [
-    [/^adjust\b/, 'Finance reclass (between cost types)', 'Finance'],
+    [/^adjust (.+?)(?: \d\d\.\d\d)?$/, (m) => `Finance reclass – ${m[1]}`, 'Finance'],
     [/ntt tech hd2|internet for factory.*trich phi/, 'Internet leased line – factory (HD2)', 'NTT'],
     [/ntt tech hd1|accrue internet for office/, 'Internet leased line – office (HD1)', 'NTT'],
     [/vntt pl ?(\d+)/, (m) => `Internet – factory (contract PL${m[1]})`, 'VNTT'],
@@ -45,6 +45,15 @@
     return null;
   }
 
+  // The item name as accounting typed it (column "Name" of sheet SAP data), without its month, so all months share one name.
+  const nameOf = (p) => String(p.text || '').replace(/(?<!\d)(\d\d[-.])*\d\d\.\d\d(?!\d)/g, '').replace(/^[_\s]+/, '').replace(/\s*\/\s*/g, ' / ').replace(/\s+/g, ' ').replace(/[\s\-/]+$/, '').trim() || p.gl_desc || '(no name)';
+  // The names of a group of postings, most telling first: invoices before accruals, then by number of postings.
+  function names(posts) {
+    const m = new Map();
+    for (const p of posts) { const k = plain(p.name); if (!m.has(k)) m.set(k, { t: p.name, n: 0 }); m.get(k).n += p.type === 'Invoice' || p.type === 'Allocation' ? 1000 : 1; }
+    return [...m.values()].sort((x, y) => y.n - x.n).map(x => x.t);
+  }
+
   // What kind of booking: a supplier's invoice, an estimate (accrual) or a correction.
   function typeOf(p) {
     const r = plain(p.reference) + ' ' + plain(p.header_text);
@@ -68,23 +77,41 @@
         pl: f.pl_criteria, B: Array(12).fill(0), A: Array(12).fill(0), forecast: null, explain: '', postings: [] });
       const l = lines.get(k); if (!l.cc_name && f.cc_name) l.cc_name = f.cc_name; return l;
     };
-    const posts = [], notes = [];
+    const posts = [], notes = [], cells = new Map(), glName = {}, fcs = [];
+    // The smallest unit with a budget: budget line x S4 GL. Both views (by S4 GL, by budget line) add these up.
+    const cell = (l, f) => {
+      const gl = f.s4_gl || '(none)', k = l.key + '|' + gl;
+      if (!cells.has(k)) cells.set(k, { lkey: l.key, line: l.name, gl, local: f.local_gl || '', cost_type: l.cost_type, cc: l.cc, pl: l.pl, B: Array(12).fill(0), a: 0, forecast: null, explain: '', hint: '' });
+      return cells.get(k);
+    };
     for (const f of fin) {
       if (f.kind === 'Note') { notes.push(f); continue; }
       const l = line(f);
-      if (f.kind === 'Budget') { l.B[f.period - 1] += val(f); if (f.text) l.explain = f.text; continue; }
-      if (f.kind === 'Forecast') { l.forecast = (l.forecast || 0) + val(f); continue; }
+      if (f.kind === 'Budget') { const c = cell(l, f); l.B[f.period - 1] += val(f); c.B[f.period - 1] += val(f); if (f.text) l.explain = c.explain = f.text; continue; }
+      if (f.kind === 'Forecast') { l.forecast = (l.forecast || 0) + val(f); fcs.push([l, f]); continue; }
       const it = itemOf(f), sm = serviceMonth(f);
-      const p = Object.assign({}, f, { v: val(f), item: it.name, vendor: it.vendor, type: typeOf(f), svc: sm, line: l.name, lkey: l.key });
-      l.A[f.period - 1] += p.v; l.postings.push(p); posts.push(p);
+      const p = Object.assign({}, f, { v: val(f), name: nameOf(f), item: it.name, vendor: it.vendor, type: typeOf(f), svc: sm, line: l.name, lkey: l.key });
+      l.A[f.period - 1] += p.v; l.postings.push(p); posts.push(p); cell(l, f).a += p.v; if (f.s4_gl && f.gl_desc) glName[f.s4_gl] = f.gl_desc;
     }
     // One name per cost center (budget rows have no name).
     const cc = {}; for (const l of lines.values()) if (l.cc_name) cc[l.cc] = l.cc_name;
     for (const l of lines.values()) l.cc_name = l.cc_name || cc[l.cc] || '';
-    return { lines: [...lines.values()], posts, notes, months: Math.max(0, ...posts.map(p => p.period)) };
+    // The forecast has no GL in the file: it goes to the GL the line is really booked on (else the GL of its budget).
+    const of = (l) => [...cells.values()].filter(c => c.lkey === l.key), sumB = (c) => c.B.reduce((x, y) => x + y, 0);
+    for (const [l, f] of fcs) { const c = of(l).sort((x, y) => y.a - x.a || sumB(y) - sumB(x))[0] || cell(l, f); c.forecast = (c.forecast || 0) + val(f); }
+    // Budget on one GL, spending on another.
+    const split = [];
+    for (const l of lines.values()) {
+      const cs = of(l), bg = cs.filter(c => sumB(c) > 0 && c.a <= 1), ag = cs.filter(c => c.a > 1 && !sumB(c));
+      if (!bg.length || !ag.length) continue;
+      ag.forEach(c => { c.hint = `the budget for this is on S4 GL ${bg.map(x => x.gl).join(', ')}`; }); bg.forEach(c => { c.hint = `${l.name}: the spending is booked on S4 GL ${ag.map(x => x.gl).join(', ')}`; });
+      split.push({ line: l.name, bud: bg.map(x => x.gl), act: ag.map(x => x.gl), v: ag.reduce((t, c) => t + c.a, 0) });
+    }
+    for (const c of cells.values()) { c.cc_name = cc[c.cc] || ''; c.gl_name = glName[c.gl] || c.cost_type; }
+    return { cells: [...cells.values()], split, lines: [...lines.values()], posts, notes, months: Math.max(0, ...posts.map(p => p.period)) };
   }
 
-  // Points worth a question to Finance. Each: { code, title, text, q (search text that shows the postings) }. fmt = amount → text.
+  // Points worth a question to Finance. Each: { code, title, text, ids (the postings behind it) }. fmt = amount → text.
   function checks(b, fmt) {
     const out = [], group = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); if (k == null) continue; if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
     const total = (l) => l.reduce((t, p) => t + p.v, 0), near = (a, x) => Math.abs(a - x) <= Math.max(1e-6, Math.abs(x) * 0.02);
@@ -92,7 +119,7 @@
     const cancelled = new Set(b.posts.filter(p => p.type === 'Invoice cancelled').map(p => p.reference));
     for (const l of group(b.posts.filter(p => p.type === 'Invoice' && p.svc && p.reference && !cancelled.has(p.reference) && !/travel/i.test(p.cost_group || p.cost_type)), p => plain(p.text) + '|' + p.amount).values()) {
       const refs = [...new Set(l.map(p => p.reference))];
-      if (refs.length > 1) out.push({ code: 'dup', title: 'Possible double invoice', text: `${l[0].item} for ${l[0].svc.label}: ${refs.length} invoices with the same text and amount (${fmt(l[0].v)} each): ${refs.join(' and ')}.`, q: l[0].text });
+      if (refs.length > 1) out.push({ code: 'dup', title: 'Possible double invoice', text: `${l[0].item} for ${l[0].svc.label}: ${refs.length} invoices with the same text and amount (${fmt(l[0].v)} each): ${refs.join(' and ')}.`, ids: l.map(p => p.id) });
     }
     // 2) A monthly service where one month is charged twice and the month next to it is missing.
     for (const [item, l] of group(b.posts.filter(p => p.svc && !p.svc.range), p => (p.vendor || '') + '|' + p.item)) {
@@ -101,17 +128,19 @@
       const med = by.map(x => x[1]).sort((x, y) => x - y)[Math.floor(by.length / 2)], have = new Set(by.map(x => x[0]));
       if (by.filter(x => near(x[1], med)).length < by.length - 2) continue;       // not a fixed monthly fee
       for (const [i, v, label] of by) if (near(v, med * 2) && !have.has(i + 1)) {
-        out.push({ code: 'month', title: 'Month charged twice', text: `${item.split('|').filter(Boolean).join(' · ')}: the text says ${label} on two charges, and no charge says ${String((i + 1) % 12 + 1).padStart(2, '0')}.${String(Math.floor((i + 1) / 12)).slice(2)}. Probably a typing mistake.`, q: l[0].item });
+        out.push({ code: 'month', title: 'Month charged twice', text: `${item.split('|').filter(Boolean).join(' · ')}: the text says ${label} on two charges, and no charge says ${String((i + 1) % 12 + 1).padStart(2, '0')}.${String(Math.floor((i + 1) / 12)).slice(2)}. Probably a typing mistake.`, ids: l.map(p => p.id) });
       }
     }
     // 3) Estimates (accruals) that were not taken back yet: they are, once the invoice is booked.
     const open = [...group(b.posts.filter(p => /^Accrual/.test(p.type) && p.svc), p => p.item + '|' + p.svc.label).values()].filter(l => total(l) > 1 && !l.some(p => p.v < 0));
     if (open.length) out.push({ code: 'accrual', title: 'Estimates not yet replaced by an invoice', amount: open.reduce((t, l) => t + total(l), 0),
-      text: open.sort((x, y) => total(y) - total(x)).map(l => `${[l[0].vendor, l[0].item].filter(Boolean).join(' · ')} ${l[0].svc.range || l[0].svc.label}: ${fmt(total(l))}`).join('; ') + '.', q: '' });
+      text: open.sort((x, y) => total(y) - total(x)).map(l => `${[l[0].vendor, l[0].item].filter(Boolean).join(' · ')} ${l[0].svc.range || l[0].svc.label}: ${fmt(total(l))}`).join('; ') + '.', ids: open.flat().map(p => p.id) });
     // 4) Another team's cost on IT's budget.
-    for (const p of b.posts) { const m = plain(p.text).match(/\bfor (mkt|marketing|hr|sales|finance|logistics|legal)\b/); if (m) out.push({ code: 'team', title: 'Cost of another team', text: `“${p.text}” (${fmt(p.v)}) is for ${m[1].toUpperCase()} but is on IT's cost center.`, q: p.text }); }
+    for (const p of b.posts) { const m = plain(p.text).match(/\bfor (mkt|marketing|hr|sales|finance|logistics|legal)\b/); if (m) out.push({ code: 'team', title: 'Cost of another team', text: `“${p.text}” (${fmt(p.v)}) is for ${m[1].toUpperCase()} but is on IT's cost center.`, ids: [p.id] }); }
     // 5) The forecast for the year is lower than what is already booked.
-    for (const l of b.lines) { const a = l.A.reduce((x, y) => x + y, 0); if (l.forecast != null && l.forecast < a - 1) out.push({ code: 'fcst', title: 'Forecast lower than actual', text: `${l.name}: Finance expects ${fmt(l.forecast)} for the full year, but ${fmt(a)} is already booked.`, q: l.name }); }
+    for (const l of b.lines) { const a = l.A.reduce((x, y) => x + y, 0); if (l.forecast != null && l.forecast < a - 1) out.push({ code: 'fcst', title: 'Forecast lower than actual', text: `${l.name}: Finance expects ${fmt(l.forecast)} for the full year, but ${fmt(a)} is already booked.`, ids: l.postings.map(p => p.id) }); }
+    // 6) Budget and spending on different S4 GLs: a report by GL shows one as unused and the other as over budget.
+    for (const s of b.split) out.push({ code: 'gl', title: 'Budget and spending on different S4 GL', text: `${s.line}: the budget is on ${s.bud.join(', ')}, but ${fmt(s.v)} is booked on ${s.act.join(', ')}.`, ids: b.posts.filter(p => s.act.includes(p.s4_gl)).map(p => p.id) });
     return out;
   }
 
@@ -124,10 +153,10 @@
       const nz = [...t].filter(([, v]) => Math.abs(v) > 1);
       if (nz.length < 2 || Math.abs(nz.reduce((s, [, v]) => s + v, 0)) > 5) continue;
       const from = nz.filter(x => x[1] < 0).map(x => x[0]).join(' + ');
-      for (const [to, v] of nz) if (v > 0) { const k = l[0].period + '|' + from + '|' + to; out.set(k, { period: l[0].period, from, to, v: ((out.get(k) || {}).v || 0) + v }); }
+      for (const [to, v] of nz) if (v > 0) { const k = l[0].period + '|' + from + '|' + to; out.set(k, { period: l[0].period, from, to, v: ((out.get(k) || {}).v || 0) + v, ids: ((out.get(k) || {}).ids || []).concat(l.map(p => p.id)) }); }
     }
     return [...out.values()].sort((x, y) => y.v - x.v);
   }
 
-  return { plain, itemOf, serviceMonth, typeOf, isActual, lineKey, build, checks, moves };
+  return { plain, nameOf, names, itemOf, serviceMonth, typeOf, isActual, lineKey, build, checks, moves };
 }));

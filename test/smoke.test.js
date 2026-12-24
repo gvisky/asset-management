@@ -471,6 +471,11 @@ test('Budget: the Finance control file gives items, invoice numbers, forecast an
   assert.equal(net.forecast, 120000000); assert.match(net.explain, /Office line · VND 10 mio/);
   assert.ok(fin.find(f => f.kind === 'Forecast').usd > 0, 'converted to USD');
   assert.equal(new Set(net.postings.map(p => p.item)).size, 1, 'invoice and accrual of the same line are one item');
+  // The budget is on another S4 GL than the spending: both GLs say so, the forecast follows the spending.
+  const b2 = FX.build(fin.map(f => (f.kind === 'Actual' && f.expense_type === 'Internet expense' ? { ...f, s4_gl: '78' } : f)));
+  assert.equal(b2.cells.find(c => c.gl === '78').forecast, 120000000); assert.match(b2.cells.find(c => c.gl === '77' && c.line === 'Internet expense').hint, /booked on S4 GL 78/);
+  assert.equal(FX.checks(b2, String).filter(c => c.code === 'gl').length, 1);
+  assert.equal(FX.names(net.postings)[0], 'Internet leaseline / Phi internet NTT Tech HD1', 'the item is titled by its SAP name');
   assert.equal(b.posts.length, 4); assert.equal(b.notes.length, 1);
   assert.deepEqual(FX.checks(b, String).map(c => c.code), ['dup', 'accrual']);
   assert.equal((await admin.del('/api/budget/finance/Vietnam/2032')).status, 200);

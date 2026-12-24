@@ -3,10 +3,10 @@
     "date": "2026-12-24",
     "title": "Budget: Finance control shows every item",
     "items": [
-      "The Finance team's IT_Opex_Control_Table file is now shown item by item (NTT, VNTT, HPT, Cisco, Fujifilm …): open a budget line to see its items, open an item to see each invoice, accrual and correction.",
+      "The Finance team's IT_Opex_Control_Table file is now shown item by item (NTT, VNTT, HPT, Cisco, Fujifilm …): open an S4 GL to see its items (with their name in SAP), an item to see each invoice, estimate and correction, and a posting to see every SAP field. Only IT's rows are used.",
       "New from the file: invoice numbers, document dates, Finance's full-year forecast, what each budget line is for, and Finance's comments.",
-      "Search and filters (month, cost center, budget line, type of posting), a monthly chart against the budget, the biggest items, and an Excel download of what is shown.",
-      "'What stands out' and 'To check with Finance': possible double invoices, a month charged twice, estimates without an invoice, costs without a budget line.",
+      "Search and filters (month, S4 GL, cost center, budget line, type of posting), a monthly chart against the budget, the biggest items, and an Excel download of what is shown.",
+      "'What stands out' and 'To check with Finance': possible double invoices, a month charged twice, estimates without an invoice, costs without a budget line, budget and spending on different S4 GL. 'show' lists the postings behind each point.",
       "Please upload the latest Finance file once more, so the new details are filled in."
     ]
   },
