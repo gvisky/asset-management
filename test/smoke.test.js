@@ -471,10 +471,14 @@ test('Budget: the Finance control file gives items, invoice numbers, forecast an
   assert.equal(net.forecast, 120000000); assert.match(net.explain, /Office line · VND 10 mio/);
   assert.ok(fin.find(f => f.kind === 'Forecast').usd > 0, 'converted to USD');
   assert.equal(new Set(net.postings.map(p => p.item)).size, 1, 'invoice and accrual of the same line are one item');
-  // The budget is on another S4 GL than the spending: both GLs say so, the forecast follows the spending.
+  // Finance corrected the S4 GL during the year: budget and forecast are shown on the GL that is used now.
   const b2 = FX.build(fin.map(f => (f.kind === 'Actual' && f.expense_type === 'Internet expense' ? { ...f, s4_gl: '78' } : f)));
-  assert.equal(b2.cells.find(c => c.gl === '78').forecast, 120000000); assert.match(b2.cells.find(c => c.gl === '77' && c.line === 'Internet expense').hint, /booked on S4 GL 78/);
-  assert.equal(FX.checks(b2, String).filter(c => c.code === 'gl').length, 1);
+  const now = b2.cells.find(c => c.gl === '78'); assert.equal(now.forecast, 120000000); assert.equal(now.B[0], 10000000); assert.match(now.hint, /corrected by Finance/);
+  assert.equal(b2.cells.filter(c => c.lkey === now.lkey).reduce((t, c) => t + c.B[0], 0), 10000000, 'moved, not counted twice');
+  // Costs of one budget line corrected to a line without a budget: compared together.
+  const adj = (exp, amount, id) => ({ kind: 'Actual', period: 3, cc: 'VN0001104', expense_type: exp, s4_gl: exp, amount, doc_type: 'SA', doc_no: '9', reference: 'ADJ IT 03.32', text: 'Adjust copier 03.32', id });
+  const b3 = FX.build([...fin, adj('Internet expense', -900, 'a'), adj('Copier', 900, 'b')]);
+  assert.deepEqual(b3.families.map(f => [f.budget.name, f.lines.length]), [['Internet expense', 2]]);
   assert.equal(FX.names(net.postings)[0], 'Internet leaseline / Phi internet NTT Tech HD1', 'the item is titled by its SAP name');
   assert.equal(b.posts.length, 4); assert.equal(b.notes.length, 1);
   assert.deepEqual(FX.checks(b, String).map(c => c.code), ['dup', 'accrual']);

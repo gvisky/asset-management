@@ -64,6 +64,7 @@
     return 'Journal';
   }
 
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const isActual = (f) => f.kind === 'Actual' || f.kind === 'Adj';
   const lineKey = (f) => [f.cc, f.expense_type || f.cost_type].join('|');
 
@@ -99,16 +100,23 @@
     // The forecast has no GL in the file: it goes to the GL the line is really booked on (else the GL of its budget).
     const of = (l) => [...cells.values()].filter(c => c.lkey === l.key), sumB = (c) => c.B.reduce((x, y) => x + y, 0);
     for (const [l, f] of fcs) { const c = of(l).sort((x, y) => y.a - x.a || sumB(y) - sumB(x))[0] || cell(l, f); c.forecast = (c.forecast || 0) + val(f); }
-    // Budget on one GL, spending on another.
+    // Finance corrects the S4 GL during the year (the old postings are moved, the budget in the file is not). The same budget
+    // line then has its budget on the old GL and its spending on the new one: show the budget on the new GL.
     const split = [];
     for (const l of lines.values()) {
-      const cs = of(l), bg = cs.filter(c => sumB(c) > 0 && c.a <= 1), ag = cs.filter(c => c.a > 1 && !sumB(c));
-      if (!bg.length || !ag.length) continue;
-      ag.forEach(c => { c.hint = `the budget for this is on S4 GL ${bg.map(x => x.gl).join(', ')}`; }); bg.forEach(c => { c.hint = `${l.name}: the spending is booked on S4 GL ${ag.map(x => x.gl).join(', ')}`; });
-      split.push({ line: l.name, bud: bg.map(x => x.gl), act: ag.map(x => x.gl), v: ag.reduce((t, c) => t + c.a, 0) });
+      const cs = of(l), bg = cs.filter(c => sumB(c) > 0 && c.a <= 1), to = cs.filter(c => c.a > 1 && !sumB(c)).sort((x, y) => y.a - x.a)[0];
+      if (!bg.length || !to) continue;
+      const olds = bg.map(c => c.gl), mv = l.postings.find(p => olds.includes(p.s4_gl) && p.v < 0 && typeOf(p) === 'Adjustment'), month = mv ? mv.period : 0;
+      for (const c of bg) { c.B.forEach((v, i) => { to.B[i] += v; }); to.explain = to.explain || c.explain; c.B = Array(12).fill(0); c.explain = ''; }
+      const when = month ? ` in ${MON[month - 1]}` : '';
+      bg.forEach(c => { c.hint = `${l.name}: corrected by Finance to S4 GL ${to.gl}${when}`; });
+      to.hint = `S4 GL corrected by Finance${when} (before: ${olds.join(', ')}); the budget is shown here`;
+      split.push({ line: l.name, from: olds, to: to.gl, month, ids: l.postings.filter(p => olds.includes(p.s4_gl) || p.s4_gl === to.gl).map(p => p.id) });
     }
     for (const c of cells.values()) { c.cc_name = cc[c.cc] || ''; c.gl_name = glName[c.gl] || c.cost_type; }
-    return { cells: [...cells.values()], split, lines: [...lines.values()], posts, notes, months: Math.max(0, ...posts.map(p => p.period)) };
+    const b = { cells: [...cells.values()], split, lines: [...lines.values()], posts, notes, months: Math.max(0, ...posts.map(p => p.period)) };
+    b.families = families(b);
+    return b;
   }
 
   // Points worth a question to Finance. Each: { code, title, text, ids (the postings behind it) }. fmt = amount → text.
@@ -139,8 +147,6 @@
     for (const p of b.posts) { const m = plain(p.text).match(/\bfor (mkt|marketing|hr|sales|finance|logistics|legal)\b/); if (m) out.push({ code: 'team', title: 'Cost of another team', text: `“${p.text}” (${fmt(p.v)}) is for ${m[1].toUpperCase()} but is on IT's cost center.`, ids: [p.id] }); }
     // 5) The forecast for the year is lower than what is already booked.
     for (const l of b.lines) { const a = l.A.reduce((x, y) => x + y, 0); if (l.forecast != null && l.forecast < a - 1) out.push({ code: 'fcst', title: 'Forecast lower than actual', text: `${l.name}: Finance expects ${fmt(l.forecast)} for the full year, but ${fmt(a)} is already booked.`, ids: l.postings.map(p => p.id) }); }
-    // 6) Budget and spending on different S4 GLs: a report by GL shows one as unused and the other as over budget.
-    for (const s of b.split) out.push({ code: 'gl', title: 'Budget and spending on different S4 GL', text: `${s.line}: the budget is on ${s.bud.join(', ')}, but ${fmt(s.v)} is booked on ${s.act.join(', ')}.`, ids: b.posts.filter(p => s.act.includes(p.s4_gl)).map(p => p.id) });
     return out;
   }
 
@@ -149,14 +155,27 @@
     const docs = new Map(), out = new Map();
     for (const p of b.posts) if (p.type === 'Adjustment') { const k = p.doc_no + '|' + p.period; if (!docs.has(k)) docs.set(k, []); docs.get(k).push(p); }
     for (const l of docs.values()) {
-      const t = new Map(); for (const p of l) t.set(p.line, (t.get(p.line) || 0) + p.v);
+      const t = new Map(); for (const p of l) t.set(p.lkey, (t.get(p.lkey) || 0) + p.v);
       const nz = [...t].filter(([, v]) => Math.abs(v) > 1);
       if (nz.length < 2 || Math.abs(nz.reduce((s, [, v]) => s + v, 0)) > 5) continue;
-      const from = nz.filter(x => x[1] < 0).map(x => x[0]).join(' + ');
-      for (const [to, v] of nz) if (v > 0) { const k = l[0].period + '|' + from + '|' + to; out.set(k, { period: l[0].period, from, to, v: ((out.get(k) || {}).v || 0) + v, ids: ((out.get(k) || {}).ids || []).concat(l.map(p => p.id)) }); }
+      const fk = nz.filter(x => x[1] < 0).map(x => x[0]), nm = (k) => (b.lines.find(q => q.key === k) || {}).name || k, from = fk.map(nm).join(' + ');
+      for (const [tk, v] of nz) if (v > 0) { const to = nm(tk); const k = l[0].period + '|' + from + '|' + to; out.set(k, { period: l[0].period, from, to, fk, tk, v: ((out.get(k) || {}).v || 0) + v, ids: ((out.get(k) || {}).ids || []).concat(l.map(p => p.id)) }); }
     }
     return [...out.values()].sort((x, y) => y.v - x.v);
   }
 
-  return { plain, nameOf, names, itemOf, serviceMonth, typeOf, isActual, lineKey, build, checks, moves };
+  // Budget lines that Finance's corrections tie together: one has the budget, the others took over its costs.
+  // Only together can they be compared with that budget. → [{ budget: line, lines: [line …], period }]
+  function families(b) {
+    const mv = moves(b), out = [], total = (a) => a.reduce((x, y) => x + y, 0);
+    for (const l of b.lines.filter(q => total(q.B) > 0)) {
+      const keys = new Set([l.key]); let first = 0;
+      for (let grew = true; grew;) { grew = false; for (const m of mv) if (m.fk.some(k => keys.has(k)) && !keys.has(m.tk) && !total(b.lines.find(q => q.key === m.tk).B)) { keys.add(m.tk); first = first ? Math.min(first, m.period) : m.period; grew = true; } }
+      if (keys.size > 1) out.push({ budget: l, lines: b.lines.filter(q => keys.has(q.key)), period: first });
+    }
+    for (const f of out) for (const c of b.cells) if (c.lkey !== f.budget.key && f.lines.some(q => q.key === c.lkey) && !c.hint) c.hint = `S4 GL corrected by Finance from ${MON[f.period - 1]}; its budget is still under ${f.budget.name}`;
+    return out;
+  }
+
+  return { families, plain, nameOf, names, itemOf, serviceMonth, typeOf, isActual, lineKey, build, checks, moves };
 }));

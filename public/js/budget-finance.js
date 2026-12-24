@@ -147,13 +147,19 @@ function finHighlights(b) {
   const v3 = [...byV].sort((p, q) => q[1] - p[1]).slice(0, 3); if (top.length) add(`Three suppliers are <b>${pct(v3.reduce((t, v) => t + v[1], 0), A)}%</b> of it: ${v3.map(([n, v]) => `${esc(n)} ${s(v)}`).join(', ')}.`, items.filter(i => v3.some(v => v[0] === short(i))).flatMap(i => i.posts));
   const M = Array.from({ length: m }, (_, i) => tot(l => l.A[i])), hi = M.indexOf(Math.max(...M)), avg = A / m;
   if (M[hi] > avg * 1.4) { const big = finItems(b.posts.filter(p => p.period === hi + 1))[0], n = big && big.posts.find(p => p.svc && p.svc.range); add(`Highest month: <b>${MON[hi]}</b>, ${s(M[hi])} (average ${s(avg)}). Mostly ${esc(big.item)}, ${s(big.v)}${n ? `, booked at once for ${esc(n.svc.range)}` : ''}.`, b.posts.filter(p => p.period === hi + 1)); }
-  const nob = b.lines.filter(l => !fSum(l.B, 0, 11) && fSum(l.A, 0, 11) > 0).sort((p, q) => fSum(q.A, 0, 11) - fSum(p.A, 0, 11));
+  b.split.forEach(x => add(`S4 GL corrected by Finance${x.month ? ` in ${MON[x.month - 1]}` : ''}: <b>${esc(x.line)}</b> from ${esc(x.from.join(', '))} to <b>${esc(x.to)}</b>. The budget is shown on the new GL.`, x.ids.map(id => ({ id }))));
+  for (const f of b.families) {
+    const a = f.lines.reduce((t, l) => t + fSum(l.A, 0, 11), 0), y = fSum(f.budget.B, 0, m - 1), fy = fSum(f.budget.B, 0, 11), fc = f.lines.reduce((t, l) => t + (l.forecast || 0), 0);
+    add(`S4 GL corrected by Finance from ${MON[f.period - 1]}: costs of ${esc(f.budget.name)} are now on ${f.lines.filter(l => l !== f.budget).map(l => `<b>${esc(l.name)}</b>`).join(' and ')}. Together: ${s(a)}, <b>${pct(a, y)}%</b> of the ${esc(f.budget.name)} budget so far (${s(y)})${a > fy ? `, already over the full year (${s(fy)})` : ''}.${fc ? ` Year forecast: ${s(fc)}, ${pct(fc, fy)}%.` : ''}`, f.lines.flatMap(l => l.postings));
+  }
+  const fam = new Set(b.families.flatMap(f => f.lines.map(l => l.key)));
+  const nob = b.lines.filter(l => !fam.has(l.key) && !fSum(l.B, 0, 11) && fSum(l.A, 0, 11) > 0).sort((p, q) => fSum(q.A, 0, 11) - fSum(p.A, 0, 11));
   if (nob.length) add(`No budget line for: ${nob.map(l => `<b>${esc(l.name)}</b> ${s(fSum(l.A, 0, 11))}`).join(', ')}.`, nob.flatMap(l => l.postings));
-  FX.moves(b).slice(0, 3).forEach(x => add(`In ${MON[x.period - 1]}, Finance moved ${s(x.v)} from ${esc(x.from)} to ${esc(x.to)}.`, x.ids));
   b.lines.filter(l => fSum(l.B, 0, m - 1) && fSum(l.A, 0, 11) > fSum(l.B, 0, m - 1) * 1.05).forEach(l => add(`Over budget: <b>${esc(l.name)}</b>, ${pct(fSum(l.A, 0, 11), fSum(l.B, 0, m - 1))}%.`, l.postings));
-  const un = b.lines.filter(l => fSum(l.B, 0, m - 1) > Y * 0.01 && fSum(l.A, 0, 11) < fSum(l.B, 0, m - 1) * 0.7).map(l => `${esc(l.name)} (${esc(l.cc_name.replace(/^HV - /, ''))}) ${pct(fSum(l.A, 0, 11), fSum(l.B, 0, m - 1))}%`);
+  const un = b.lines.filter(l => !fam.has(l.key) && fSum(l.B, 0, m - 1) > Y * 0.01 && fSum(l.A, 0, 11) < fSum(l.B, 0, m - 1) * 0.7).map(l => `${esc(l.name)} (${esc(l.cc_name.replace(/^HV - /, ''))}) ${pct(fSum(l.A, 0, 11), fSum(l.B, 0, m - 1))}%`);
   if (un.length) add(`Little used: ${un.join(', ')}.`);
-  if (nob.length) add(`<b>Recommended:</b> ask Finance for budget lines for ${nob.slice(0, 2).map(l => esc(l.name)).join(' and ')} in ${st.year + 1}${un.length ? ', taken from the lines that are little used' : ''}.`);
+  const rec = b.families.map(f => `split the ${esc(f.budget.name)} budget over the corrected S4 GLs (${f.lines.filter(l => l !== f.budget).map(l => esc(l.name)).join(', ')})`).concat(b.split.map(x => `put the ${esc(x.line)} budget on S4 GL ${esc(x.to)}`));
+  if (rec.length) add(`<b>Recommended for the ${st.year + 1} budget:</b> ${rec.join('; ')}.`);
   return out;
 }
 
@@ -196,7 +202,7 @@ function finTree(b, posts, cells, x, y, narrow) {
     if (narrow && !g.posts.length) continue;
     const k = st.finBy + '|' + g.key, note = b.notes.filter(n => g.cts.has(n.cost_type)).map(n => n.text).join(' · ');
     const sub = gl ? `${[...g.types].join(', ')} · ${[...g.cc].join(', ')}${g.local ? ` · local GL ${g.local}` : ''}` : `${[...g.cc].join(', ')} · S4 GL ${[...g.gls].join(', ')}`;
-    rows += `<tr class="fl" data-k="${esc(k)}"><td>${btn(k, gl ? `<span class="glno">${esc(g.key)}</span> ${esc(g.name)}` : esc(g.name))}<span class="en">${esc(sub)}</span>${g.explain.length ? `<span class="en">📝 Budget for: ${esc(g.explain.join(' · '))}</span>` : ''}${note ? `<span class="en">💬 Finance: ${esc(note)}</span>` : ''}${g.hints.length ? `<span class="en" style="color:#92400e">⚠ ${esc(g.hints.join('; '))}</span>` : ''}</td>${td(g.M, g.B)}<td class="num" title="${b.fmt(g.v)}">${c(g.v)}</td><td class="num">${total ? pct(g.v, total) + '%' : ''}</td>${noB ? '' : budget(g.B, g.forecast, g.v)}</tr>`;
+    rows += `<tr class="fl" data-k="${esc(k)}"><td>${btn(k, gl ? `<span class="glno">${esc(g.key)}</span> ${esc(g.name)}` : esc(g.name))}<span class="en">${esc(sub)}</span>${g.explain.length ? `<span class="en">📝 Budget for: ${esc(g.explain.join(' · '))}</span>` : ''}${note ? `<span class="en">💬 Finance: ${esc(note)}</span>` : ''}${g.hints.length ? `<span class="en" style="color:#92400e">↪ ${esc([...new Set(g.hints)].join('; '))}</span>` : ''}</td>${td(g.M, g.B)}<td class="num" title="${b.fmt(g.v)}">${c(g.v)}</td><td class="num">${total ? pct(g.v, total) + '%' : ''}</td>${noB ? '' : budget(g.B, g.forecast, g.v)}</tr>`;
     if (open(k)) rows += finItems(g.posts).map(i => itemRow(i, k + '|')).join('') || `<tr><td colspan="${span}" class="hint">Nothing booked here.</td></tr>`;
   }
   const M = Array(12).fill(0), TB = Array(12).fill(0); posts.forEach(p => { M[p.period - 1] += p.v; }); cells.forEach(q => q.B.forEach((v, i) => { TB[i] += v; }));
