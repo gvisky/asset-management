@@ -445,6 +445,37 @@ test('Leavers: Computer No on the line, one line per device after every upload, 
   upload(); assert.ok((await items()).find(x => x.label === PHONE).done_at, 'still ticked after the next upload');
 });
 
+test('Budget: the Finance control file gives items, invoice numbers, forecast and explanations; hidden sheets are not read', async () => {
+  const XLSX = require('xlsx'), core = require('../public/js/budget-core'), FX = require('../public/js/finance-items');
+  const head = ['Period', 'S4 GL', 'Cost Center', 'CO object name', 'Document type', 'Document Number', 'Document Date', 'Posting Date', 'Document Header Text', 'Reference', 'Currency', 'Value in Obj. Crcy', 'Val/COArea Crcy', 'Name', 'Order', 'Cost element type', 'Year', 'Group (V/R)', 'Type of expense', 'PIC', 'Budget/Actual'];
+  const row = (per, type, no, ref, amt, text, exp, kind) => [per, '77', 'VN0001104', 'IT', type, no, 48200, 48210, '', ref, 'VND', amt, kind === 'Actual' ? amt / 25000 : '', text, 'D1', exp + ' cost', kind === 'Actual' ? 2032 : '', 'Vietnam', exp, 'IT', kind];
+  const data = [head,
+    row('1', 'KR', '1', 'INV|9', 10000000, 'Internet leaseline/Phi internet NTT Tech HD1 01.32', 'Internet expense', 'Actual'),
+    row('2', 'SA', '2', 'ACCRUE 02.32', 10000000, 'DP CP mang vp/Accrue Internet for office 02.32', 'Internet expense', 'Actual'),
+    row('2', 'KR', '3', 'INV|1', 500000, 'IT tool_Drum HP, ink/ CP VPP 02.32', 'Copier', 'Actual'),
+    row('2', 'KR', '4', 'INV|2', 500000, 'IT tool_Drum HP, ink/ CP VPP 02.32', 'Copier', 'Actual'),
+    ...[1, 2, 3].map(m => row(String(m), '', '', '', 10000000, '', 'Internet expense', 'Budget')),
+    row('1-12', '', '', '', 120000000, '', 'Internet expense', 'Forecast')];
+  data[data.length - 1][11] = 120000000;
+  const wb = XLSX.utils.book_new(), add = (n, r) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(r), n);
+  add('Summary_By Department', [['Dept', 'New Account Hiyerarcy', 'FTM Comment', 'Comments & Actions'], ['IT', 'Copier cost', '', 'Reclass in Dec'], ['HR', 'Copier cost', '', 'not ours']]);
+  add('Budget pivot table', [['IT', 'SECRET SALARY', 999]]);
+  add('Opex Budget', [['', '', '', 'Explanation'], ['PIC', 'CC', 'Type of expenses', 'Explanation'], ['IT', 'VN0001104', 'Internet expense', 'Office line\nVND 10 mio / month']]);
+  add('SAP data', data);
+  const r = core.parseWithXLSX(XLSX, XLSX.write(wb, { type: 'buffer', bookType: 'xlsb' }), 'buffer', 'IT_Opex_Control_Table_Feb32.xlsb');
+  assert.ok(!JSON.stringify(r).includes('SECRET') && !JSON.stringify(r).includes('not ours'));
+  assert.equal((await admin.post('/api/budget/finance-import', { rows: r.finance, file_name: 'f.xlsb' })).status, 200);
+  const d = (await admin.get('/api/budget')).json, fin = d.finance.filter(f => f.year === 2032);
+  assert.equal(d.meta.finSources.find(x => x.year === 2032).actual_months, 2, 'the forecast is not a month');
+  const b = FX.build(fin), net = b.lines.find(l => l.name === 'Internet expense');
+  assert.equal(net.forecast, 120000000); assert.match(net.explain, /Office line · VND 10 mio/);
+  assert.ok(fin.find(f => f.kind === 'Forecast').usd > 0, 'converted to USD');
+  assert.equal(new Set(net.postings.map(p => p.item)).size, 1, 'invoice and accrual of the same line are one item');
+  assert.equal(b.posts.length, 4); assert.equal(b.notes.length, 1);
+  assert.deepEqual(FX.checks(b, String).map(c => c.code), ['dup', 'accrual']);
+  assert.equal((await admin.del('/api/budget/finance/Vietnam/2032')).status, 200);
+});
+
 // Last: switches "two-step login required" on, then off again.
 test('two-step login required: a password alone cannot add a phone unless IT opened the set-up', async () => {
   const u = await admin.post('/api/users', { username: 'needs_mfa', password: 'mfa-pass-1', role: 'viewer' });

@@ -1,6 +1,17 @@
 [
   {
     "date": "2026-12-24",
+    "title": "Budget: Finance control shows every item",
+    "items": [
+      "The Finance team's IT_Opex_Control_Table file is now shown item by item (NTT, VNTT, HPT, Cisco, Fujifilm …): open a budget line to see its items, open an item to see each invoice, accrual and correction.",
+      "New from the file: invoice numbers, document dates, Finance's full-year forecast, what each budget line is for, and Finance's comments.",
+      "Search and filters (month, cost center, budget line, type of posting), a monthly chart against the budget, the biggest items, and an Excel download of what is shown.",
+      "'What stands out' and 'To check with Finance': possible double invoices, a month charged twice, estimates without an invoice, costs without a budget line.",
+      "Please upload the latest Finance file once more, so the new details are filled in."
+    ]
+  },
+  {
+    "date": "2026-12-24",
     "title": "Leavers: search, two columns, Computer No",
     "items": [
       "Search box: find a person by name (with or without accents), email, department, computer no, serial or asset code. A search also finds people who are already cleared.",

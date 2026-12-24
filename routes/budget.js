@@ -89,7 +89,7 @@ router.get('/', wrap(async (req, res) => {
   finance.forEach(f => {
     const k = f.country + '|' + f.year;
     const x = finSrc[k] = finSrc[k] || { country: f.country, year: f.year, source_file: f.source_file, imported_at: f.imported_at, actual_months: 0, lines: 0, currency: f.currency };
-    x.lines++; if (f.kind !== 'Budget') x.actual_months = Math.max(x.actual_months, f.period);
+    x.lines++; if (isAct(f)) x.actual_months = Math.max(x.actual_months, f.period);
   });
   const years = [...new Set(items.map(i => i.year).concat(finance.map(f => f.year)))].sort();
   res.json({ items, finance, glMap: await loadGlMap(), meta: { countries: COUNTRIES, years, sources: Object.values(src), finSources: Object.values(finSrc) } });
@@ -165,7 +165,9 @@ router.post('/import', wrap(async (req, res) => {
 
 // ── Local Finance control (SAP postings, PIC = IT) ───────────────────────────
 const FIN_TEXT = ['kind', 's4_gl', 'local_gl', 'gl_desc', 's4_cc', 'cc', 'cc_name', 'doc_type', 'doc_no', 'posting_date',
-  'header_text', 'text', 'currency', 'cost_type', 'cost_group', 'pl_criteria', 'department', 'expense_type', 'io_name', 'review_note'];
+  'header_text', 'text', 'currency', 'cost_type', 'cost_group', 'pl_criteria', 'department', 'expense_type', 'io_name', 'review_note', 'doc_date', 'reference', 'io'];
+const FIN_YEARLY = ['Forecast', 'Note'];     // period 0 = whole year: Finance's forecast per line, Finance's comments
+const isAct = (r) => r.kind === 'Actual' || r.kind === 'Adj';
 const FIN_COLS = ['country', 'year', 'period', ...FIN_TEXT, 'amount', 'usd', 'usd_calc', 'source_file', 'imported_at', 'imported_by'];
 const MONS = core.MONTHS;
 function sanitizeFin(rows) {
@@ -173,10 +175,10 @@ function sanitizeFin(rows) {
   for (const r of rows) {
     if (!r || typeof r !== 'object' || !COUNTRIES.includes(r.country)) continue;
     const year = Number(r.year), period = Math.floor(Number(r.period));
-    if (!(year >= 2020 && year <= 2100) || !(period >= 1 && period <= 12)) continue;
+    if (!(year >= 2020 && year <= 2100) || !((period >= 1 && period <= 12) || (period === 0 && FIN_YEARLY.includes(r.kind)))) continue;
     const o = { country: r.country, year, period };
-    for (const c of FIN_TEXT) o[c] = str(r[c]);
-    if (!['Budget', 'Actual', 'Adj'].includes(o.kind)) o.kind = 'Actual';
+    for (const c of FIN_TEXT) o[c] = str(r[c], c === 'text' ? 1000 : 300);
+    if (!['Budget', 'Actual', 'Adj', ...FIN_YEARLY].includes(o.kind)) o.kind = 'Actual';
     o.amount = r2(r.amount); o.usd = r2(r.usd); o.usd_calc = 0;
     out.push(o);
   }
@@ -193,19 +195,20 @@ async function importFinance(raw, fileNameIn, user, dryRun) {
   const plan = [];
   for (const k of Object.keys(groups).sort()) {
     const g = groups[k], { country, year } = g[0];
-    const ex = await all("SELECT MAX(CASE WHEN kind <> 'Budget' THEN period END) AS mp, COUNT(*) AS n FROM fin_posting WHERE country = ? AND year = ?", [country, year]);
+    const ex = await all("SELECT MAX(CASE WHEN kind IN ('Actual', 'Adj') THEN period END) AS mp, COUNT(*) AS n FROM fin_posting WHERE country = ? AND year = ?", [country, year]);
     const exMonths = Number(ex[0] && ex[0].mp) || 0, exN = Number(ex[0] && ex[0].n) || 0;
-    const act = g.filter(r => r.kind !== 'Budget');
+    const act = g.filter(isAct);
     const inMonths = Math.max(0, ...act.map(r => r.period));
-    // Budget rows have no USD: convert at this file's average actual rate (VND per USD).
+    // Budget and forecast rows have no USD: convert at this file's average actual rate (VND per USD).
     const vnd = act.reduce((t, r) => t + (r.usd ? r.amount : 0), 0), usd = act.reduce((t, r) => t + r.usd, 0);
     const rate = usd ? vnd / usd : 0;
-    g.forEach(r => { if (r.kind === 'Budget' && !r.usd && rate) { r.usd = r2(r.amount / rate); r.usd_calc = 1; } });
+    g.forEach(r => { if ((r.kind === 'Budget' || r.kind === 'Forecast') && !r.usd && rate) { r.usd = r2(r.amount / rate); r.usd_calc = 1; } });
     let action = exN ? 'replace' : 'add', reason = '';
     if (!inMonths) { action = 'skip'; reason = 'no IT actuals in this file'; }
     else if (exMonths > inMonths) { action = 'skip'; reason = `loaded data is newer (actual through ${MONS[exMonths - 1]} ${year}; this file only to ${MONS[inMonths - 1]})`; }
     plan.push({ country, year, kind: 'finance', action, reason, lines: g.length, existing: exN, actual_months: inMonths, rate: Math.round(rate),
       budget: r2(g.filter(r => r.kind === 'Budget').reduce((t, r) => t + r.usd, 0)), actual: r2(usd),
+      forecast_local: r2(g.filter(r => r.kind === 'Forecast').reduce((t, r) => t + r.amount, 0)),
       budget_local: r2(g.filter(r => r.kind === 'Budget').reduce((t, r) => t + r.amount, 0)), actual_local: r2(act.reduce((t, r) => t + r.amount, 0)),
       currency: (g.find(r => r.currency) || {}).currency || '' });
   }
